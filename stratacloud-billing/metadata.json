@@ -1,0 +1,6 @@
+{
+  "name": "StrataCloud Billing",
+  "description": "Commercial SME cloud billing, OpenStack orchestration, automated financial reporting, smart inventory, and payment gateway platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

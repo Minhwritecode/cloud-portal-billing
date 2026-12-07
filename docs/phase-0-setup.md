@@ -80,8 +80,8 @@ sudo apt install -y git curl ca-certificates wget python3-venv
 Kiểm tra host:
 
 ```bash
-git clone https://github.com/Minhwritecode/cloud-portal.git
-cd cloud-portal
+git clone https://github.com/Minhwritecode/cloud-portal-billing.git
+cd cloud-portal-billing
 chmod +x scripts/*.sh
 ./scripts/verify-host.sh
 ```
@@ -124,7 +124,7 @@ Nếu nhánh này không còn phù hợp với Ubuntu/khóa học, kiểm tra re
 Không chạy file example trực tiếp vì nó có placeholder. Copy và sửa:
 
 ```bash
-cp /path/to/cloud-portal/infra/devstack/local.conf.example /opt/stack/devstack/local.conf
+cp /path/to/cloud-portal-billing/infra/devstack/local.conf.example /opt/stack/devstack/local.conf
 chmod 600 /opt/stack/devstack/local.conf
 nano /opt/stack/devstack/local.conf
 ```
@@ -172,7 +172,7 @@ openstack network list
 Chạy script kiểm tra của repository:
 
 ```bash
-cd /path/to/cloud-portal
+cd /path/to/cloud-portal-billing
 ./scripts/verify-devstack.sh
 ```
 
