@@ -1,27 +1,44 @@
 # Cloud Portal
 
-Đồ án xây dựng cổng dịch vụ Cloud tự phục vụ trên OpenStack. Repository hiện được chuẩn bị theo hướng **setup hạ tầng trước, viết tính năng sau**.
+Đồ án xây dựng cổng tự phục vụ để người dùng quản lý máy ảo OpenStack và theo dõi phí sử dụng.
 
 ## Trạng thái hiện tại
 
-Phase 1 đã được nghiệm thu trên Ubuntu VM chạy DevStack:
+**Phase 1 đã hoàn thành theo mốc demo giữa kỳ.** Kết quả đã ghi nhận trên Ubuntu VM chạy DevStack:
 
 - `phase1_demo.sh`: `PHASE 1 RESULT: PASS`.
 - Python `openstacksdk` xác thực thành công với OpenStack API.
 - Có image CirrOS ở trạng thái `ACTIVE`.
 - Có các flavor và network `shared`, `public`, `private`.
 - `nova-compute`, Neutron OVN agents đang `UP`.
-- Chưa có server nào được tạo (`SERVERS (0)` là bình thường ở bước kết nối).
+- Lần demo ghi nhận `SERVERS (0)`. Mốc giữa kỳ nghiệm thu kết nối và đọc tài nguyên qua SDK.
 
 Trạng thái chạy trong VM, password, database, image, network và token không được lưu trong Git.
 
-## Mục tiêu của project base
+| Phần | Trạng thái hiện tại | Mốc tiếp theo |
+| --- | --- | --- |
+| Phase 0 — Hạ tầng | Có Ubuntu VM và DevStack phục vụ demo. Các mục bàn giao cần xác nhận theo môi trường thực tế. | Kiểm tra kết nối từ máy thành viên và ghi lại cấu hình lab. |
+| Phase 1 — Demo giữa kỳ | Hoàn thành. `PHASE 1 RESULT: PASS` đã được ghi nhận. | Dùng lại runbook khi cần trình diễn kết nối. |
+| Phase 2 — SDK | Có script demo đọc tài nguyên và hàm mở kết nối. Chế độ `mock` hiện trả về `None`. | Xây SDK quản lý VM và chạy vòng đời VM trên DevStack. |
+| Phase 3 — Web | Flask có `GET /health` và một bài test. | Làm đăng nhập, phân quyền và giao diện quản lý VM. |
+| Phase 4 — Billing | Worker mới in thông báo mẫu. | Chốt công thức, lưu giao dịch và kiểm thử chống ghi trùng. |
 
-- Chạy DevStack All-in-One trên Ubuntu VM riêng trong VMware Fusion.
-- Kết nối được từ máy phát triển tới OpenStack qua `clouds.yaml`.
-- Có thể kiểm tra Keystone, Nova, Neutron, Glance, Horizon và tạo VM mẫu.
-- Giữ credential ngoài Git.
-- Có checklist nghiệm thu theo từng phase trước khi bắt đầu portal và billing.
+## Việc tiếp theo và phân công
+
+Bắt đầu Phase 2 ngay. Chốt dữ liệu đầu vào, đầu ra, trạng thái và lỗi giữa SDK, web và billing. Web và billing có thể làm song song bằng dữ liệu giả lập trong lúc kiểm tra kết nối thật. Mốc tích hợp đầu tiên là **tạo VM từ web và thấy VM chuyển sang `ACTIVE` trên DevStack**.
+
+| Người | Phần việc | Bàn giao |
+| --- | --- | --- |
+| 1 | DevStack và tích hợp | Môi trường dùng chung, tài khoản theo project, kiểm tra kết nối và kịch bản nghiệm thu |
+| 2 | SDK OpenStack | Chế độ `mock`/`real`, danh mục tài nguyên và thao tác quản lý VM |
+| 3 | Web Flask | Đăng nhập, phân quyền ở backend, màn hình VM và lịch sử phí |
+| 4 | Billing | Công thức tính phí, DB, worker và kiểm thử giao dịch |
+
+**Nhóm 3 người** gộp DevStack với SDK, giữ web và billing là hai phần riêng.
+
+**Nhóm 4 người muốn chia web thành hai phần** có thể gộp DevStack với SDK, rồi chia ba phần còn lại thành backend Flask, giao diện và billing. Backend và giao diện chốt trước endpoint, dữ liệu trả về và cách hiển thị lỗi.
+
+Theo dõi từng đầu việc trong [checklist hoàn thành dự án](docs/test-plan.md) và các mục vận hành trong [checklist hạ tầng](docs/phase-0-checklist.md).
 
 ## Cấu trúc setup
 
@@ -43,14 +60,9 @@ cloud-portal/
 
 ## Bắt đầu từ đâu
 
-Đọc và thực hiện theo thứ tự:
-
-1. [`docs/phase-0-setup.md`](docs/phase-0-setup.md)
-2. [`docs/phase-0-checklist.md`](docs/phase-0-checklist.md)
-3. [`infra/devstack/local.conf.example`](infra/devstack/local.conf.example)
-4. [`infra/openstack/clouds.yaml.example`](infra/openstack/clouds.yaml.example)
-
-Chỉ bắt đầu code portal sau khi toàn bộ Phase 0 và Phase 1 trong checklist đã đạt.
+- Chạy Flask và test từ thư mục gốc theo [hướng dẫn cài đặt](docs/setup.md).
+- Dùng OpenStack VM của nhóm theo [hướng dẫn kết nối](#làm-việc-nhóm-với-một-openstack-vm-dùng-chung).
+- Khi cần dựng lại lab, dùng [hướng dẫn Phase 0](docs/phase-0-setup.md), [mẫu DevStack](infra/devstack/local.conf.example) và [mẫu clouds.yaml](infra/openstack/clouds.yaml.example).
 
 ## Demo Phase 1
 
@@ -325,15 +337,12 @@ chmod 600 ~/.config/openstack/clouds.yaml
 
 Trong `~/.config/openstack/clouds.yaml`, thay `CHANGE_ME_VM_IP` bằng IP Ubuntu VM của bạn và điền credential lab được nhóm thống nhất. Không gửi password qua Git hoặc commit file này.
 
-Test từ máy thành viên:
+Kiểm tra kết nối từ máy thành viên bằng tài khoản của project:
 
 ```bash
 export OS_CLIENT_CONFIG_FILE="$HOME/.config/openstack/clouds.yaml"
-export OS_CLOUD=portal
-export OPENSTACK_CLOUD=portal
-
-openstack --os-cloud portal token issue
-./scripts/phase1_demo.sh
+openstack --os-cloud portal token issue -f value -c expires
+python scripts/phase1_demo.py --cloud portal
 ```
 
 Nếu thành công, thành viên đang gọi trực tiếp OpenStack VM của bạn qua API; họ không cần cài DevStack riêng. Trong môi trường production không dùng chung tài khoản `admin`; hãy cấp credential/project riêng cho từng người. Tài khoản `admin` chỉ dùng để setup và kiểm tra hạ tầng.
@@ -357,48 +366,33 @@ cd ~/cloud-portal-billing
 git pull origin main
 ```
 
-Sau mỗi lần cập nhật, chạy lại:
+Sau mỗi lần cập nhật, chạy test local:
 
 ```bash
 source .venv/bin/activate
-./scripts/phase1_demo.sh
+python -m pytest -q
 ```
 
-Khi máy chủ DevStack tắt, thành viên vẫn có thể phát triển giao diện và logic bằng:
-
-```dotenv
-OPENSTACK_MODE=mock
-```
-
-Khi cần integration test thật, bật VM DevStack và dùng:
-
-```dotenv
-OPENSTACK_MODE=real
-OPENSTACK_CLOUD=portal
-```
-
-## Môi trường ứng dụng sau khi OpenStack sẵn sàng
+## Chạy ứng dụng local
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-cp .env.example .env
-pytest -q
+python -m pytest -q
 ```
 
-Health check hiện tại:
+Chạy `python run.py`. Từ terminal thứ hai, kiểm tra:
 
 ```bash
-python run.py
 curl http://127.0.0.1:8000/health
 ```
 
 ## Hai chế độ kết nối
 
-- `OPENSTACK_MODE=mock`: dùng cho phát triển app khi DevStack tắt.
-- `OPENSTACK_MODE=real`: dùng `openstacksdk` và named cloud trong `clouds.yaml`.
+- `OPENSTACK_MODE=mock` là mặc định của hàm kết nối. Hiện hàm trả về `None`. Phase 2 bổ sung dữ liệu và thao tác VM giả lập.
+- `OPENSTACK_MODE=real` mở kết nối bằng `openstacksdk` với named cloud trong `clouds.yaml`. Phase 2 sẽ nối hàm này với Flask và nạp cấu hình từ `.env`.
 
 Không commit `.env`, `clouds.yaml`, password, token, private key, file image hoặc file máy ảo lên Git.
 

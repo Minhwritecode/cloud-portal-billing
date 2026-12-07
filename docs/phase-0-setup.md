@@ -239,7 +239,7 @@ cp infra/openstack/clouds.yaml.example ~/.config/openstack/clouds.yaml
 chmod 600 ~/.config/openstack/clouds.yaml
 ```
 
-Sửa `CHANGE_ME_VM_IP`, demo password và admin password. Trên macOS, đặt rõ đường dẫn trong `.env` bằng `OS_CLIENT_CONFIG_FILE` để không phụ thuộc vào vị trí mặc định của SDK:
+Sửa `CHANGE_ME_VM_IP` và credential của cloud `portal`. Chỉ điền credential của `portal-admin` trên máy quản trị lab. Dùng đường dẫn tuyệt đối khi đặt cấu hình cho SDK:
 
 ```dotenv
 OPENSTACK_MODE=real
@@ -256,7 +256,7 @@ export OS_CLIENT_CONFIG_FILE="$HOME/.config/openstack/clouds.yaml"
 openstack --os-cloud portal token issue
 ```
 
-Chỉ khi lệnh này thành công mới chuyển sang phase code OpenStack wrapper.
+Chạy kiểm tra này trước khi nghiệm thu chế độ `real` từ máy thành viên. Nhóm có thể viết SDK và phát triển web bằng dữ liệu giả lập song song.
 
 ## 13. Snapshot và bàn giao nhóm
 

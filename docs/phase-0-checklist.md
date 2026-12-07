@@ -1,51 +1,28 @@
-# Phase 0 And Phase 1 Acceptance Checklist
+# Checklist hạ tầng DevStack
 
-Đánh dấu từng mục bằng bằng chứng cụ thể: command output, ảnh Horizon hoặc video ngắn. Không coi tài liệu là bằng chứng cho tới khi lệnh thực tế chạy thành công.
+**Phase 1 đã hoàn thành theo mốc demo giữa kỳ.** Các mục mở bên dưới dùng để bàn giao lab và xác minh vòng đời VM cho Phase 2. Đính kèm kết quả lệnh, ảnh Horizon hoặc video khi xác nhận một mục.
 
-## Phase 0 VMware and Ubuntu
+## Ubuntu VM và cấu hình lab
 
-- [ ] Ubuntu Server VM cài riêng trong VMware Fusion.
-- [ ] VM có 4 vCPU, RAM phù hợp và ít nhất 80 GB disk.
-- [ ] Bridged network đã chọn hoặc đã ghi rõ lý do dùng NAT.
-- [ ] Ubuntu có IP ổn định hoặc DHCP reservation.
-- [ ] Từ máy phát triển ping/SSH được vào Ubuntu VM.
-- [ ] Nested virtualization đã bật và được ghi nhận.
-- [ ] User `stack` chạy được sudo không cần password.
-- [ ] `./scripts/verify-host.sh` chạy không còn mục bắt buộc bị thiếu.
+- [x] Có Ubuntu VM chạy DevStack phục vụ demo. [Runbook hiện tại](../README.md#kịch-bản-demo-giữa-kỳ-bằng-mac-và-utm-ubuntu) ghi UTM và [hướng dẫn dựng lab](phase-0-setup.md) dùng VMware Fusion.
+- [ ] Ghi cấu hình thực tế của máy demo, gồm hypervisor, phiên bản Ubuntu, nhánh DevStack, CPU, RAM và dung lượng đĩa.
+- [ ] Ghi chế độ mạng và IP ổn định của Ubuntu VM. Kiểm tra SSH từ máy phát triển.
+- [ ] Kiểm tra khả năng chạy VM lồng nhau, quyền `sudo` của user `stack` và kết quả `scripts/verify-host.sh`.
+- [ ] Xác nhận vị trí `local.conf` trong VM, lưu log cài đặt nếu còn và kiểm tra bản snapshot hoặc bản sao lưu lab.
 
-## Phase 1 DevStack
+## Demo kết nối đã ghi nhận
 
-- [ ] Đã chốt Ubuntu version và DevStack branch.
-- [ ] `local.conf` được tạo riêng trong `/opt/stack/devstack` và không commit.
-- [ ] `./stack.sh` hoàn thành không có lỗi fatal.
-- [ ] Horizon mở được từ máy phát triển.
-- [ ] `source openrc admin admin` thành công.
-- [ ] `openstack token issue` thành công.
-- [ ] `openstack service list` hiển thị Keystone, Nova, Neutron, Glance và Horizon.
-- [ ] Có image Ubuntu cloud image.
-- [ ] Có flavor `small` và `medium`.
-- [ ] Có network private và security group `portal-ssh`.
-- [ ] Tạo được `demo-vm`.
-- [ ] `demo-vm` chuyển `BUILD` sang `ACTIVE`.
-- [ ] Có console log hoặc SSH chứng minh guest boot thành công.
-- [ ] Đã chụp VMware snapshot sau khi DevStack hoạt động.
+- [x] Xác thực Keystone thành công bằng CLI và Python SDK.
+- [x] Có compute service và Neutron OVN agents đang hoạt động trong lần demo.
+- [x] Đọc được image CirrOS, flavor, network và danh sách server.
+- [x] Kết quả `PHASE 1 RESULT: PASS` đã được ghi nhận trong [README](../README.md#trạng-thái-hiện-tại).
 
-## Integration from portal machine
+## Bàn giao cho nhóm và tích hợp Phase 2
 
-- [ ] Đã tạo `.venv` và cài `requirements.txt`.
-- [ ] `clouds.yaml` nằm ngoài Git và permission là `600`.
-- [ ] `OS_CLIENT_CONFIG_FILE` trỏ đúng file.
-- [ ] `openstack --os-cloud portal token issue` chạy từ máy portal.
-- [ ] App chạy được ở `OPENSTACK_MODE=mock`.
-- [ ] App chuyển được sang `OPENSTACK_MODE=real` mà không lộ credential.
-- [ ] `git status` không hiển thị `.env`, `clouds.yaml`, image hoặc VM artifact.
+- [ ] Chạy lại từ máy một thành viên với cloud `portal`, file `clouds.yaml` đặt riêng và quyền `600`.
+- [ ] Kiểm tra Horizon từ máy demo. Chọn image, flavor và network khả dụng cho bài test VM.
+- [ ] Chuẩn bị hai tài khoản có phạm vi project để chạy kiểm thử phân quyền.
+- [ ] Tạo VM thử, xác nhận `ACTIVE` và guest boot bằng console log. Kiểm tra SSH nếu bài test cần SSH và lab có đường kết nối phù hợp.
+- [ ] Lưu output hoặc ảnh đã loại bỏ thông tin xác thực, rồi xóa VM và tài nguyên tạm sau khi xác minh.
 
-## Bằng chứng cần lưu
-
-- Ảnh cấu hình VMware.
-- Ảnh IP Ubuntu và `verify-host.sh`.
-- Log thành công của `stack.sh`.
-- Ảnh Horizon.
-- Output `token issue`, `service list`, `image list`, `flavor list`, `network list`.
-- Output `server show demo-vm` và ảnh trạng thái `ACTIVE`.
-- Video backup ngắn cho buổi demo.
+Theo dõi phần ứng dụng và tiêu chí tích hợp trong [checklist hoàn thành dự án](test-plan.md).
