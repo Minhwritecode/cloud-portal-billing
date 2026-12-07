@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS ledger (
     compute INTEGER NOT NULL, storage INTEGER NOT NULL, network INTEGER NOT NULL,
     PRIMARY KEY(scope, vm_id, period)
 );
+CREATE TABLE IF NOT EXISTS portal_state (
+    scope TEXT PRIMARY KEY REFERENCES projects(scope), payload TEXT NOT NULL
+);
 """
 
 
