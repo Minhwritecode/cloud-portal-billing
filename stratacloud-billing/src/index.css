@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-sans: "DM Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono, code, pre {
+    font-family: var(--font-mono);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+@layer components {
+  .panel { @apply rounded-xl bg-white border border-slate-200; }
+  .primary, nav button { @apply inline-flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-sm; }
+  .primary, nav button[aria-pressed="true"] { @apply bg-blue-700 text-white; }
+  nav button[aria-pressed="false"] { @apply bg-white border border-slate-200; }
+  label { @apply block text-sm text-slate-700; }
+  input, select { @apply block mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 bg-white; }
+  button { @apply cursor-pointer; }
+  button:disabled { @apply opacity-50 cursor-wait; }
+  table { @apply w-full text-left text-sm; }
+  th, td { @apply px-4 py-3 border-b border-slate-100; }
+  th { @apply bg-slate-50 font-medium text-slate-600; }
+  small { @apply block text-xs font-mono text-slate-500; }
+  [role="alert"] { @apply text-red-700; }
+}
