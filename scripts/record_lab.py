@@ -44,6 +44,97 @@ def window_id(title):
     raise RuntimeError(f'Không tìm thấy cửa sổ X11: {title}')
 
 
+@contextmanager
+def gnome_terminal(title, command, env):
+    """Limit capture to a new GNOME Terminal window on the current Ubuntu desktop."""
+    app_id = 'org.gnome.Terminal.Strata' + uuid4().hex[:8]
+    server = subprocess.Popen(['/usr/libexec/gnome-terminal-server', '--app-id', app_id,
+                               '--display', env['DISPLAY']], env=env)
+    terminal = None
+    try:
+        for _ in range(75):
+            ready = subprocess.check_output(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus',
+                                             '--object-path', '/org/freedesktop/DBus',
+                                             '--method', 'org.freedesktop.DBus.NameHasOwner', app_id])
+            if b'true' in ready:
+                break
+            time.sleep(.2)
+        else:
+            raise RuntimeError('GNOME Terminal chưa sẵn sàng trên desktop.')
+        terminal = subprocess.Popen(['gnome-terminal.real', '--app-id=' + app_id, '--display=' + env['DISPLAY'],
+                                     '--wait', '--window', '--hide-menubar', '--geometry=117x27',
+                                     '--title=' + title, '--', *command], env=env, cwd=ROOT)
+        yield window_id(title)
+    finally:
+        if terminal is not None and terminal.poll() is None:
+            terminal.terminate()
+            terminal.wait(timeout=10)
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+def record_business_views(driver, rec, xid, snap):
+    """Exercise the project-local commercial demo using the same signed-in portal."""
+    wait = WebDriverWait(driver, 45, ignored_exceptions=(StaleElementReferenceException,))
+
+    def press(label):
+        wait.until(EC.element_to_be_clickable(
+            (By.XPATH, f'//button[normalize-space(.)="{label}"]'))).click()
+
+    def field(css):
+        return wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, css)))
+
+    def replace(element, value):
+        element.clear()
+        element.send_keys(value)
+
+    def photo(slug):
+        driver.execute_script('window.scrollTo({top:0,behavior:"instant"})')
+        time.sleep(.5)
+        snap(slug + '.png')
+        print('PORTAL VIEW', slug, flush=True)
+
+    with rec.scene(xid, 'Hóa đơn mô phỏng · Lập chứng từ từ phí đã ghi cho project'):
+        press('Hóa đơn & thanh toán')
+        press('Xuất hóa đơn')
+        field('form input')
+        fields = driver.find_elements(By.CSS_SELECTOR, 'form input')
+        replace(fields[0], 'Doanh nghiệp mẫu Strata')
+        replace(fields[1], 'DEMO-001')
+        field('form button[type=submit]').click()
+        wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR, 'tbody'), 'Doanh nghiệp mẫu Strata'))
+        photo('invoices')
+
+    with rec.scene(xid, 'Kho mô phỏng · Xuất hai đơn vị và kiểm tra nhật ký'):
+        press('Kho tài nguyên')
+        press('Xuất kho (-2)')
+        wait.until(EC.text_to_be_present_in_element((By.TAG_NAME, 'main'), 'Manual branch allocation'))
+        photo('inventory')
+
+    with rec.scene(xid, 'Báo cáo mô phỏng · Tạo lịch và xuất báo cáo theo yêu cầu'):
+        press('Báo cáo')
+        press('Lập lịch báo cáo')
+        field('input[placeholder="Executive FinOps Digest"]').send_keys('Chi phí project SME')
+        replace(driver.find_elements(By.CSS_SELECTOR, 'form input')[-1], 'finops@example.org')
+        press('Lưu thay đổi')
+        press('Chạy ngay')
+        wait.until(EC.element_to_be_clickable((By.XPATH, '//button[normalize-space(.)="Xem dữ liệu"]')))
+        photo('reports')
+
+    with rec.scene(xid, 'Tự động hóa mô phỏng · Lưu ngưỡng cảnh báo ngân sách'):
+        press('Tự động hóa')
+        replace(field('#guardrail-warn-pct'), '75')
+        press('Lưu chính sách')
+        field('[data-testid="guardrail-feedback"]')
+        photo('automation')
+
+    with rec.scene(xid, 'Tổng quan · Đối chiếu tài nguyên, chi phí và hóa đơn mẫu'):
+        press('Tổng quan')
+        wait.until(EC.text_to_be_present_in_element((By.TAG_NAME, 'main'), 'Trung tâm điều hành'))
+        photo('overview')
+
+
 class Recorder:
     def __init__(self, work):
         self.work = work
@@ -62,7 +153,9 @@ class Recorder:
               f'drawtext=fontfile=/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf:textfile={label}:'
               'fontcolor=white:fontsize=23:x=28:y=731')
         proc = subprocess.Popen([self.ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
-                                 '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '6', '-window_id', xid,
+                                 '-probesize', '32', '-analyzeduration', '0', '-fpsprobesize', '0',
+                                 '-thread_queue_size', '2', '-f', 'x11grab', '-draw_mouse', '0',
+                                 '-framerate', '6', '-window_id', xid,
                                  '-i', os.environ['DISPLAY'], '-an', '-filter_threads', '1', '-vf', vf,
                                  '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast', '-crf', '21',
                                  '-pix_fmt', 'yuv420p', str(clip)], stdin=subprocess.PIPE)
@@ -90,6 +183,8 @@ def main():
     parser.add_argument('--other-cloud', required=True)
     parser.add_argument('--output', type=Path, required=True, help='Thư mục mới để lưu media.')
     parser.add_argument('--horizon', required=True, help='URL dashboard của lab tin cậy.')
+    parser.add_argument('--keep-vm', action='store_true',
+                        help='Giữ VM của lần quay trong project, kể cả khi dừng giữa chừng.')
     args = parser.parse_args()
     dest = args.output.resolve()
     dest.mkdir(parents=True, exist_ok=True)
@@ -120,12 +215,16 @@ def main():
         options.set_preference('signon.rememberSignons', False)
         options.set_preference('layout.css.devPixelsPerPx', '1.0')
         options.set_preference('dom.ipc.processCount', 1)
+        options.set_preference('dom.ipc.processCount.webIsolated', 1)
+        options.set_preference('browser.tabs.remote.autostart', False)
+        options.set_preference('browser.tabs.remote.warmup.enabled', False)
+        options.set_preference('layers.acceleration.disabled', True)
+        options.set_preference('media.hardware-video-decoding.enabled', False)
         bundled_driver = Path(firefox).parent / 'geckodriver'
         driver_bin = str(bundled_driver) if bundled_driver.exists() else shutil.which('geckodriver')
-        terminal = None
         try:
             with webdriver.Firefox(service=Service(driver_bin), options=options) as driver:
-                driver.set_window_size(1280, 800)
+                driver.set_window_size(1328, 912)
                 wait = WebDriverWait(driver, 300, poll_frequency=1,
                                      ignored_exceptions=(NoSuchElementException, StaleElementReferenceException))
 
@@ -157,6 +256,7 @@ def main():
                 xid = window_id(driver.title)
                 with rec.scene(xid, 'Đăng nhập portal bằng tài khoản của doanh nghiệp'):
                     click(button('Đăng nhập'))
+                    click(button('Máy ảo'))
                     button('Tạo VM')
                 with rec.scene(xid, 'Chọn image CirrOS, flavor m1.tiny và mạng private'):
                     click(button('Tạo VM'))
@@ -185,8 +285,13 @@ def main():
                 print('PROJECT ISOLATION OK', flush=True)
 
                 shell = work / 'worker.sh'
-                shell.write_text("""set -eu
-show() { printf '\\n$ %s\\n' "$*"; "$@"; }
+                shell.write_text(r"""set -eu
+show() {
+    printf '\n\033[1;32m%s@%s\033[0m:\033[1;34m%s\033[0m$ ' "$(id -un)" "$(hostname)" "${PWD/#$HOME/\~}"
+    printf '%s ' "$@"
+    printf '\n'
+    "$@"
+}
 sleep 4
 show openstack --os-cloud "$1" server show "$2" -c name -c status -c flavor -f yaml
 show python -m billing.worker
@@ -194,23 +299,18 @@ show python -m billing.worker
 touch "$3"
 sleep 240
 """)
-                title = 'StrataCloud - Billing worker'
+                title = 'StrataCloud - Billing ' + name
                 env = {**os.environ,'DATABASE_URL':database,'OPENSTACK_MODE':'real',
                        'PATH':str(Path(sys.executable).parent)+os.pathsep+os.environ['PATH']}
-                terminal = subprocess.Popen(['/usr/bin/python3',str(ROOT/'scripts/demo_terminal.py'),title,
-                                             '/bin/bash',str(shell),args.cloud,vm_id,str(work/'worker.done')],
-                                            env=env, cwd=ROOT, start_new_session=True)
-                txid = window_id(title)
-                with rec.scene(txid, 'Terminal Ubuntu · Hai lần chạy worker trong cùng một kỳ'):
-                    for _ in range(180):
-                        if (work/'worker.done').exists():
-                            break
-                        time.sleep(1)
-                    else:
-                        raise RuntimeError('Worker terminal chưa hoàn tất.')
-                terminal.terminate()
-                terminal.wait(timeout=10)
-                terminal = None
+                command = ['/bin/bash', str(shell), args.cloud, vm_id, str(work/'worker.done')]
+                with gnome_terminal(title, command, env) as txid:
+                    with rec.scene(txid, 'Terminal Ubuntu · Hai lần chạy worker trong cùng một kỳ'):
+                        for _ in range(180):
+                            if (work/'worker.done').exists():
+                                break
+                            time.sleep(1)
+                        else:
+                            raise RuntimeError('Worker terminal chưa hoàn tất.')
                 with app.app_context():
                     charges = db().execute('SELECT compute+storage+network FROM ledger WHERE vm_id=?',(vm_id,)).fetchall()
                     assert [r[0] for r in charges] == [1200]
@@ -220,6 +320,7 @@ sleep 240
                     snap('billing.png')
                     time.sleep(2)
                 print('BILLING 1200 VND · ONE ROW', flush=True)
+                record_business_views(driver, rec, xid, snap)
                 click(button('Máy ảo'))
                 with rec.scene(xid, 'Tắt VM từ portal và theo dõi trạng thái Nova'):
                     click(field(f'button[aria-label="Tắt {name}"]'))
@@ -251,23 +352,23 @@ sleep 240
                     click(field(f'button[aria-label="Bật {name}"]'))
                     vmrow('ACTIVE')
                 assert conn.compute.get_server(vm_id).status == 'ACTIVE'
-                with rec.scene(xid, 'Xóa VM thử và xác nhận danh sách project đã trống'):
-                    click(field(f'button[aria-label="Xóa {name}"]'))
-                    wait.until(EC.alert_is_present()).accept()
+                if args.keep_vm:
+                    print('NOVA ACTIVE · VM giữ lại', name, vm_id, flush=True)
+                else:
+                    with rec.scene(xid, 'Xóa VM thử và xác nhận danh sách project đã trống'):
+                        click(field(f'button[aria-label="Xóa {name}"]'))
+                        wait.until(EC.alert_is_present()).accept()
                     wait.until(lambda _: conn.compute.find_server(vm_id, ignore_missing=True) is None)
-                    click(button('Máy ảo'))
                     wait.until(lambda d: 'Project chưa có máy ảo.' in field('body').text)
-                assert conn.compute.find_server(vm_id,ignore_missing=True) is None
-                print('NOVA DELETED',vm_id,flush=True)
+                    print('NOVA DELETED', vm_id, flush=True)
             rec.finish(dest / 'stratacloud-demo.mp4')
         finally:
-            if terminal is not None and terminal.poll() is None:
-                terminal.terminate()
             server.shutdown()
-            for vm in conn.compute.servers(name=name):
-                if vm.name == name and vm.project_id == conn.current_project_id:
-                    conn.compute.delete_server(vm)
-                    conn.compute.wait_for_delete(vm,wait=180)
+            if not args.keep_vm:
+                for vm in conn.compute.servers(name=name):
+                    if vm.name == name and vm.project_id == conn.current_project_id:
+                        conn.compute.delete_server(vm)
+                        conn.compute.wait_for_delete(vm,wait=180)
 
 
 if __name__ == '__main__':

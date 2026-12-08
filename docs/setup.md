@@ -33,7 +33,7 @@ flask --app run add-user bob --project team-b
 python run.py
 ```
 
-Mở [portal local](http://127.0.0.1:8000), đăng nhập bằng `alice`, chọn **Tạo VM**, nhập tên và chọn image, flavor, network. Bấm tên VM để xem UUID và chi tiết. Danh sách tự cập nhật sau mỗi 5 giây. Mở cửa sổ riêng tư và đăng nhập bằng `bob` để kiểm tra project thứ hai.
+Mở [portal local](http://127.0.0.1:8000), đăng nhập bằng `alice`, chọn **Máy ảo → Tạo VM**, nhập tên và chọn image, flavor, network. Bấm tên VM để xem UUID và chi tiết. Danh sách tự cập nhật sau mỗi 5 giây. Mở cửa sổ riêng tư và đăng nhập bằng `bob` để kiểm tra project thứ hai.
 
 Khi sửa React, giữ Flask chạy và chạy `npm run dev` từ `stratacloud-billing/`. Vite chuyển tiếp các yêu cầu `/api` sang Flask trên port 8000. Sau khi build, Flask phục vụ trực tiếp giao diện tại port 8000.
 
@@ -96,7 +96,7 @@ Session cookie xác định tài khoản. Flask tra project và cloud ở phía 
 
 ## Quay lại demo trên màn hình Ubuntu
 
-Chạy từ một phiên desktop Ubuntu đang mở. Cần Firefox, geckodriver, `xwininfo`, GTK 3/VTE cho Python hệ thống và một phiên X11 hoặc XWayland. Script mở một profile Firefox mới và terminal riêng. Mật khẩu portal được sinh tạm cho lần chạy. Thông tin đăng nhập Horizon được lấy từ named cloud và nhập giữa hai đoạn ghi hình.
+Chạy từ một phiên desktop Ubuntu đang mở. Cần Firefox, geckodriver, `xwininfo`, GNOME Terminal, `gdbus` và một phiên X11 hoặc XWayland. Script mở một profile Firefox mới và một cửa sổ GNOME Terminal dưới tài khoản Ubuntu hiện tại. Mật khẩu portal được sinh tạm cho lần chạy. Thông tin đăng nhập Horizon được lấy từ named cloud và nhập giữa hai đoạn ghi hình.
 
 Chọn một project demo trống có image CirrOS, flavor `m1.tiny` và mạng `private`, cùng một named cloud thuộc project thứ hai. Build React trước. Thay địa chỉ Horizon bên dưới bằng dashboard cùng host với Keystone của lab. Dùng thư mục đầu ra trống.
 
@@ -107,7 +107,9 @@ python scripts/record_lab.py --cloud devstack --other-cloud devstack-alt \
   --horizon http://DEVSTACK_VM_IP/dashboard --output /tmp/stratacloud-demo
 ```
 
-Các cảnh quay gồm đăng nhập, chọn cấu hình, kiểm tra UUID, chạy worker hai lần trong terminal, xem phí, tắt VM và đối chiếu Horizon, bật lại rồi xóa. Video MP4 có chú thích tiếng Việt. Script kiểm tra các phản hồi từ hai project và dùng cơ sở dữ liệu tạm riêng cho mỗi lần chạy.
+Các cảnh quay gồm bảy màn hình portal, hai lần chạy worker, đối chiếu UUID trên Horizon và vòng đời VM. Trong phần thương mại, script lập hóa đơn mẫu, xuất hai đơn vị trong kho, chạy báo cáo và lưu ngưỡng cảnh báo ngân sách. Video MP4 có chú thích tiếng Việt. Script kiểm tra hai project và dùng SQLite tạm riêng cho lần quay.
+
+Thêm `--keep-vm` vào lệnh trên nếu muốn mở lại máy sau buổi demo. Tùy chọn này giữ VM cả khi phiên ghi hình bị ngắt. Khi kết thúc thành công, VM ở `ACTIVE`. Theo mặc định script xóa máy thử. Một VM giữ lại tiếp tục dùng quota của project. Chạy tiếp phần CLI bên dưới trên **project demo trống khác** nếu bạn đã giữ VM và vẫn muốn quay bài xóa máy.
 
 Để quay riêng phần thực hành CLI trong GNOME Terminal thật trên Ubuntu, dùng cùng môi trường Python và một project demo trống. Script mở một cửa sổ X11 riêng, xác thực bằng named cloud, tạo một VM CirrOS riêng cho clip, kiểm tra phí và xóa VM. Lệnh dưới đây tạo một tệp MP4 mới.
 
