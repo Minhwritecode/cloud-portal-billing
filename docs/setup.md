@@ -104,6 +104,8 @@ Session cookie xác định tài khoản. Flask tra project và cloud ở phía 
 | GET /api/vms/{id}/console | Trả output dạng văn bản. |
 | GET /api/billing | Trả entries và totalVnd của project. Mỗi dòng có kỳ UTC, UUID VM, trạng thái và các thành phần phí. |
 
+<a id="demo-devstack-ubuntu"></a>
+
 ## Chạy lại demo DevStack trên Ubuntu
 
 Chạy trong phiên desktop Ubuntu đang đăng nhập. Cần Firefox, geckodriver, GNOME Terminal, `xwininfo`, gdbus, Python SDK và một React build đã tạo. Chọn named cloud trỏ tới project trống có image CirrOS, flavor `m1.tiny` và mạng `private`; chọn một project thứ hai để kiểm tra cô lập. Horizon phải cùng host Keystone.

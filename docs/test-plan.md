@@ -77,6 +77,6 @@ Các mục đã hoàn thành bên dưới áp dụng cho bản demo tính phí t
 - React tạo VM `sme-web-394ddf` với UUID `cf52e858-22ac-406c-9687-24307ba7e626`. Nova báo ACTIVE, Horizon hiển thị SHUTOFF sau lệnh tắt. Lịch sử phí và worker ghi một giao dịch 1.200 đồng. Portal hiển thị DELETED trong cảnh cuối và SDK đã xác nhận UUID biến mất. [Video portal](demo/lab/stratacloud-demo.mp4)
 - GNOME Terminal dùng VM thử riêng `sme-cli-8b59c8`, UUID `1a087d51-8f64-4596-9303-1c027f13a854`. Ba cảnh đầu ghi danh mục, cấp phát và hai lần chạy worker. Sau một lần gián đoạn, bộ quay tiếp tục từ SHUTOFF trên cùng UUID. [Video terminal](demo/lab/ubuntu-terminal.mp4)
 
-Kịch bản trình diễn gồm các bước tạo VM, đối chiếu Horizon, xem phí, bật/tắt và dọn VM trong [hướng dẫn chạy lab](setup.md#3-chạy-trên-devstack).
+Kịch bản trình diễn gồm các bước tạo VM, đối chiếu Horizon, xem phí, bật/tắt và dọn VM trong [hướng dẫn chạy lab](setup.md#demo-devstack-ubuntu).
 
 Xem [phân công cho nhóm 3–4 người](runbook.md#việc-tiếp-theo-và-phân-công) và [checklist vận hành DevStack](phase-0-checklist.md).
