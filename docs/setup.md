@@ -22,6 +22,16 @@ Trên máy lab này, nếu terminal chưa nhận lệnh `npm`, thêm thư mục 
 export PATH="/usr/lib/chatgpt/resources/cua_node/lib/node_modules/corepack/shims:$PATH"
 ```
 
+## Sử dụng portal hợp nhất
+
+Ở chế độ mock, chọn **Tạo tài khoản dùng thử** trên trang đăng nhập để tạo project riêng. Ở chế độ real, tạo tài khoản qua lệnh `add-user --cloud` với named cloud của đúng project.
+
+Để quản lý giá, chạy `flask --app run grant-pricing-admin alice` sau khi đã tạo tài khoản Alice với username `alice`. Trong **Bảng giá**, tài khoản này có thể đặt giá compute theo flavor từ một đầu giờ UTC trong tương lai. Giá có hiệu lực cho các project thuộc cùng chế độ. Phí đã ghi giữ nguyên.
+
+Chạy `python -m billing.worker --loop` để thu thập mức sử dụng. Mẫu đầu tiên thiết lập mốc thời gian. Hai mẫu liên tiếp cùng trạng thái ACTIVE hoặc SHUTOFF, cách nhau tối đa hai chu kỳ quét, được cộng vào thời gian ước tính của VM. Các VM biến mất khỏi lần quét vẫn có lịch sử. Worker tiếp tục ghi phí theo giờ UTC với khóa project, UUID, kỳ. Bảng thời gian quan sát không tạo thêm khoản phí.
+
+Trong **Hóa đơn & thanh toán**, chọn tháng UTC và nhập thông tin khách hàng. Chứng từ lấy các khoản chưa được lập hóa đơn trong tháng. Nếu lập thêm sau đó, chứng từ mới chỉ chứa các khoản phát sinh thêm. Hóa đơn mô phỏng từ phiên bản cũ vẫn hiển thị với nhãn riêng. Việc nâng cấp không suy đoán các dòng ledger cho những chứng từ cũ vốn không có chi tiết. Thanh toán và nạp ví là nghiệp vụ mô phỏng.
+
 ## 2. Chạy mock với hai tài khoản
 
 Mỗi lệnh tạo tài khoản sẽ hỏi mật khẩu. Dùng tên riêng cho từng tài khoản, chạy các lệnh từ thư mục gốc. Flask lưu hash mật khẩu, project, VM mock và sổ phí trong SQLite. Hai tài khoản cùng project có cùng phạm vi tài nguyên.

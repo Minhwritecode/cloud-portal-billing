@@ -5,9 +5,11 @@ from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from database.storage import db
 from openstack_client.connection import get_connection
 
-RATES = {'m1.tiny': 1200, 'm1.small': 2600, 'm1.medium': 5200, 'm1.large': 10400, 'c2.xlarge': 19800}
+
 MOCK_CATALOG = {
-    'flavors': [dict(id=name, name=name) for name in RATES],
+    'flavors': [dict(id=name, name=name, vcpus=cpu, ramMb=ram, diskGb=disk)
+                for name, cpu, ram, disk in [('m1.tiny', 1, 512, 1), ('m1.small', 1, 2048, 20),
+                    ('m1.medium', 2, 4096, 40), ('m1.large', 4, 8192, 80), ('c2.xlarge', 8, 16384, 160)]],
     'images': [dict(id='cirros', name='CirrOS')],
     'networks': [dict(id='private', name='private')],
 }
@@ -73,7 +75,8 @@ class RealCloud:
     def catalog(self):
         return {
             'images': [dict(id=i.id, name=i.name) for i in self.conn.image.images(status='active')],
-            'flavors': [dict(id=f.id, name=f.name) for f in self.conn.compute.flavors()],
+            'flavors': [dict(id=f.id, name=f.name, vcpus=f.vcpus, ramMb=f.ram, diskGb=f.disk)
+                        for f in self.conn.compute.flavors()],
             'networks': [dict(id=n.id, name=n.name) for n in self.conn.network.networks(status='ACTIVE')],
         }
 
@@ -94,7 +97,8 @@ class RealCloud:
                     addresses=[ip['addr'] for ip in addresses],
                     attachedVolumeGb=sum(self.conn.block_storage.get_volume(v['id']).size
                                          for v in server.attached_volumes or []),
-                    floatingIp=any(ip.get('OS-EXT-IPS:type') == 'floating' for ip in addresses))
+                    floatingIp=any(ip.get('OS-EXT-IPS:type') == 'floating' for ip in addresses),
+                    floatingIpAddress=next((ip['addr'] for ip in addresses if ip.get('OS-EXT-IPS:type') == 'floating'), None))
 
     def list(self):
         return [self._vm(s) for s in self.conn.compute.servers() if s.project_id == self.project_id]

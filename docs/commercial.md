@@ -40,9 +40,9 @@ Worker quét tài nguyên theo project. Trong một giờ UTC, lần quan sát �
 | Nghiệp vụ | Có thể xem trong bản hiện tại | Mốc để đưa vào vận hành thương mại |
 | --- | --- | --- |
 | Cấp VPS | Đăng nhập theo project, chọn tài nguyên, thao tác vòng đời VM thật trên DevStack | Chốt quota, quy trình cấp tài khoản, phục hồi dịch vụ và tiêu chí nghiệm thu cho cụm của khách hàng. |
-| Ghi nhận sử dụng | Sổ SQLite lưu phí compute, storage và network theo VM và giờ. Khóa duy nhất chống ghi trùng. | Đo thời lượng ở từng trạng thái, chia kỳ đến phút hoặc giây, xử lý sự kiện đến muộn và đối soát với dữ liệu nguồn. |
+| Ghi nhận sử dụng | Sổ SQLite lưu phí compute, storage và network theo VM và giờ. Worker ghi thêm thời gian ACTIVE/SHUTOFF ước tính giữa hai lần lấy mẫu. Khóa duy nhất chống ghi trùng. | Đo thời lượng ở từng trạng thái, chia kỳ đến phút hoặc giây, xử lý sự kiện đến muộn và đối soát với dữ liệu nguồn. |
 | Ví và thanh toán | Form nạp tiền, chọn phương thức và giao dịch mô phỏng để trình diễn trải nghiệm khách hàng. | Lập sổ biến động số dư, xác minh webhook, chống xử lý thanh toán trùng, xử lý hoàn tiền và kiểm tra số dư trước khi tạo VPS. |
-| Hóa đơn và báo cáo | Lập chứng từ mẫu theo yêu cầu, tạo lịch mẫu và xuất báo cáo bằng nút chạy tay. | Khóa kỳ theo ngày sử dụng, gắn dòng hóa đơn với giao dịch, đối soát tiền thu, chạy lịch nền và gửi báo cáo. |
+| Hóa đơn và báo cáo | Lập hóa đơn theo tháng từ từng dòng sổ phí chưa được lập chứng từ, xuất CSV và xem lại chứng từ cũ. Báo cáo vẫn chạy theo yêu cầu. | Khóa kỳ tự động, đối soát tiền thu, chạy lịch nền và gửi báo cáo. |
 | Kho và ngân sách | Thử xuất kho, xem nhật ký và lưu ngưỡng cảnh báo bằng dữ liệu mô phỏng trong project. | Kết nối quota, tồn khả dụng và lịch hạ tầng thật. Thêm phê duyệt, nhật ký và khôi phục khi thao tác tự động thất bại. |
 
 Một đợt thử nghiệm có thể bắt đầu với một project, một flavor và một kỳ đối soát. Hai bên đối chiếu ba con số trước khi mở rộng: số VPS cấp thành công, số kỳ cước duy nhất trong sổ và tổng phí giải thích được theo UUID. Khi bổ sung cổng thanh toán, bước nghiệm thu tiếp theo là lần theo một giao dịch từ webhook đến số dư và hóa đơn.

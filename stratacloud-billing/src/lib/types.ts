@@ -119,6 +119,7 @@ export interface InvoiceLineItem {
 }
 
 export interface Invoice {
+  source?: 'ledger';
   id: string;
   invoiceNumber: string;
   tenantName: string;

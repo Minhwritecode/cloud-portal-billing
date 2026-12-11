@@ -50,7 +50,9 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
   const [schedError, setSchedError] = useState<string | null>(null);
   const [execBusyId, setExecBusyId] = useState<string | null>(null);
 
-  const currentSpend = data.spendSeries.reduce((s, p) => s + p.totalVnd, 0);
+  const month = new Date().toISOString().slice(0, 7);
+  const currentSpend = data.ledger.filter(entry => entry.cycleWindow.startsWith(month))
+    .reduce((sum, entry) => sum + entry.totalVnd, 0);
   const liveEval = evaluateBudgetGuardrail({
     currentSpendVnd: currentSpend,
     monthlyBudgetVnd: data.policy.monthlyBudgetVnd,

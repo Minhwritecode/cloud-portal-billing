@@ -4,6 +4,14 @@ Mục đã đánh dấu có code trong repo, kết quả test local hoặc kết
 
 Các mục đã hoàn thành bên dưới áp dụng cho bản demo tính phí theo giờ. Nghiệm thu cuối kỳ trong đề cương còn yêu cầu ví khách hàng, đo thời gian sử dụng, tính cước theo phút hoặc giây và chặn tạo VM khi số dư không đủ.
 
+## Nghiệm thu giao diện hợp nhất
+
+- Đọc danh mục thật qua adapter của portal với named cloud `devstack`: 1 image, 12 flavor, 3 mạng. SDK trả đủ vCPU, RAM và disk cho 12 flavor. Lần kiểm tra này chỉ đọc danh mục.
+
+- Firefox trên desktop: tự đăng ký project mock, tạo VM, mở danh mục OpenStack, xem bảng giá và thời gian quan sát. Lập hóa đơn tháng với 1.200 đ compute và tổng 1.296 đ sau thuế mẫu. Trên viewport 390 px, mở menu và xem usage của cùng VM.
+- Kiểm thử Flask với SQLite tạm: hai project riêng, hai yêu cầu lập hóa đơn đồng thời chỉ cấp một chứng từ, phí tháng kế tiếp được tách riêng, thanh toán bằng ví chỉ trừ một lần. Đơn giá mới áp dụng từ đúng giờ hiệu lực. Đăng ký công khai chỉ hoạt động ở chế độ mock.
+- Build React/TypeScript thành công. 8 bài test Python và 9 bài test TypeScript đạt. [Ảnh tổng quan](demo/workspace/overview.png) · [Video thao tác trong chế độ mock](demo/workspace/project-tour.mp4)
+
 ## Phase 1 — Demo giữa kỳ
 
 - [x] Chạy script trên Ubuntu VM, xác thực với Keystone và đọc tài nguyên qua Python SDK. Kết quả đã ghi nhận là `PHASE 1 RESULT: PASS`.
