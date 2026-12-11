@@ -1,6 +1,7 @@
 import sqlite3
+from calendar import monthrange
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import click
@@ -12,7 +13,9 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database.storage import db
-from openstack_client.portal import RATES, get_backend
+from billing.invoices import invoice_unbilled
+from billing.pricing import FLOATING_IP_RATE, SHUTOFF_RATIO, STORAGE_RATE, compute_price, effective_rates, utc_hour
+from openstack_client.portal import get_backend
 from openstack_client.connection import get_connection
 
 api = Blueprint('portal', __name__, url_prefix='/api')
@@ -29,7 +32,7 @@ def body():
 def identify():
     if request.method != 'GET' and request.headers.get('X-Portal-Request') != '1':
         abort(403, 'Thiếu header X-Portal-Request.')
-    if request.endpoint == 'portal.login':
+    if request.endpoint in {'portal.login', 'portal.access_options', 'portal.signup'}:
         return
     g.project = db().execute(
         """SELECT p.* FROM projects p JOIN accounts a USING(scope)
@@ -39,8 +42,43 @@ def identify():
         abort(401, 'Vui lòng đăng nhập.')
 
 
+def is_pricing_admin():
+    return db().execute('SELECT 1 FROM pricing_admins WHERE username=?', (session['username'],)).fetchone() is not None
+
+
 def session_info():
-    return jsonify(username=session['username'], project=g.project['project_id'], mode=g.project['mode'])
+    return jsonify(pricingAdmin=is_pricing_admin(), username=session['username'], project=g.project['project_id'], mode=g.project['mode'])
+
+
+@api.get('/access')
+def access_options():
+    return jsonify(canRegister=current_app.config['OPENSTACK_MODE'] == 'mock')
+
+
+@api.post('/register')
+def signup():
+    if current_app.config['OPENSTACK_MODE'] != 'mock':
+        abort(403, 'Quản trị viên cấp tài khoản gắn với project OpenStack.')
+    data = body()
+    username, password = data.get('username'), data.get('password')
+    if not isinstance(username, str) or not 3 <= len(username.strip()) <= 80:
+        abort(400, 'Tên đăng nhập cần từ 3 đến 80 ký tự.')
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        abort(400, 'Mật khẩu cần từ 8 đến 128 ký tự.')
+    username = username.strip()
+    project = 'lab-' + uuid4().hex
+    scope = 'mock:' + project
+    hashed = generate_password_hash(password)
+    try:
+        with db():
+            db().execute('INSERT INTO projects VALUES (?, ?, ?, NULL)', (scope, 'mock', project))
+            db().execute('INSERT INTO accounts VALUES (?, ?, ?)', (username, hashed, scope))
+    except sqlite3.IntegrityError:
+        abort(409, 'Tên đăng nhập đã được sử dụng.')
+    session.clear()
+    session['username'] = username
+    g.project = db().execute('SELECT * FROM projects WHERE scope=?', (scope,)).fetchone()
+    return session_info(), 201
 
 
 @api.post('/login')
@@ -71,7 +109,54 @@ def logout():
 @api.get('/catalog')
 def catalog():
     data = get_backend(g.project).catalog()
-    return jsonify({**data, 'flavors': [{**f, 'hourlyRateVnd': RATES.get(f['name'])} for f in data['flavors']]})
+    rates = effective_rates()
+    return jsonify({**data, 'flavors': [{**f, 'hourlyRateVnd': rates.get(f['name'])} for f in data['flavors']]})
+
+
+@api.get('/pricing')
+def pricing():
+    rates = effective_rates()
+    scheduled = db().execute(
+        'SELECT flavor, hourly_vnd AS hourlyVnd, effective_hour AS effectiveAt FROM flavor_rates '
+        'WHERE mode=? AND effective_hour>? ORDER BY effective_hour, flavor',
+        (g.project['mode'], utc_hour().isoformat()))
+    return jsonify(rates=[dict(flavor=name, active=price, shutoff=compute_price(price, 'SHUTOFF'))
+                          for name, price in sorted(rates.items(), key=lambda pair: pair[1])],
+                   scheduled=[dict(row) for row in scheduled],
+                   volume=STORAGE_RATE, floatingIp=FLOATING_IP_RATE)
+
+
+@api.post('/pricing')
+def schedule_price():
+    if not is_pricing_admin():
+        abort(403, 'Chỉ quản trị viên bảng giá được đặt đơn giá.')
+    data = body()
+    price, flavor = data.get('hourlyVnd'), data.get('flavor')
+    if type(price) is not int or not 1 <= price <= 1_000_000_000:
+        abort(400, 'Đơn giá phải là số nguyên dương tối đa một tỷ đồng.')
+    if flavor not in [item['name'] for item in get_backend(g.project).catalog()['flavors']]:
+        abort(400, 'Flavor không có trong danh mục.')
+    try:
+        at = datetime.strptime(data.get('effectiveAt', ''), '%Y-%m-%dT%H:00').replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        abort(400, 'Chọn thời điểm bắt đầu đúng đầu giờ UTC.')
+    if at <= utc_hour():
+        abort(400, 'Đơn giá mới phải bắt đầu từ một giờ UTC trong tương lai.')
+    try:
+        with db():
+            db().execute('INSERT INTO flavor_rates VALUES (?, ?, ?, ?)',
+                         (g.project['mode'], flavor, at.isoformat(), price))
+    except sqlite3.IntegrityError:
+        abort(409, 'Flavor đã có đơn giá tại thời điểm này.')
+    return jsonify(flavor=flavor, hourlyVnd=price, effectiveAt=at.isoformat()), 201
+
+
+@api.get('/usage')
+def usage():
+    rows = db().execute('SELECT vm_id AS id, name, status, active_seconds AS activeSeconds, '
+                        'shutoff_seconds AS shutoffSeconds, observed FROM meter_samples '
+                        'WHERE scope=? ORDER BY observed DESC, name', (g.project['scope'],))
+    return jsonify([dict(row) for row in rows])
 
 
 @api.get('/vms')
@@ -94,7 +179,7 @@ def create_vm():
         item = next((r for r in resources[group] if r['id'] == data[key]), None)
         if item is None:
             abort(400, f'{key} không có trong danh mục project.')
-        if group == 'flavors' and item['name'] not in RATES:
+        if group == 'flavors' and item['name'] not in effective_rates():
             abort(400, 'Flavor chưa có giá demo.')
     return jsonify(backend.create(name, data['imageId'], data['flavorId'], data['networkId'])), 201
 
@@ -133,7 +218,7 @@ def _feature_state():
         return json.loads(row['payload'])
     now = datetime.now(timezone.utc).isoformat()
     state = {
-        'policy': {'shutoffRateRatio': .2, 'cinderGbHourlyVnd': 25, 'floatingIpHourlyVnd': 350,
+        'policy': {'shutoffRateRatio': float(SHUTOFF_RATIO), 'cinderGbHourlyVnd': STORAGE_RATE, 'floatingIpHourlyVnd': FLOATING_IP_RATE,
                    'vatRate': .08, 'currency': 'VND', 'usdExchangeRate': 25000,
                    'autoInvoiceDay': 1, 'monthlyBudgetVnd': 5000000},
         'walletBalanceVnd': 0, 'invoices': [], 'payments': [],
@@ -147,16 +232,34 @@ def _feature_state():
                             'currentStatus':'nominal'},
         'guardrailEvents': [], 'computeSchedules': []
     }
-    db().execute('INSERT INTO portal_state(scope,payload) VALUES(?,?)',
+    in_transaction = db().in_transaction
+    db().execute('INSERT OR IGNORE INTO portal_state(scope,payload) VALUES(?,?)',
                  (g.project['scope'], json.dumps(state)))
-    db().commit()
-    return state
+    if not in_transaction:
+        db().commit()
+    return json.loads(db().execute('SELECT payload FROM portal_state WHERE scope=?', (g.project['scope'],)).fetchone()[0])
 
 
 def _save_feature_state(state):
     db().execute('UPDATE portal_state SET payload=? WHERE scope=?',
                  (json.dumps(state), g.project['scope']))
     db().commit()
+
+
+def daily_spend(ledger, monthly_budget):
+    today = datetime.now(timezone.utc).date()
+    days = {}
+    for offset in range(13, -1, -1):
+        day = today - timedelta(days=offset)
+        days[day.isoformat()] = dict(label=day.strftime('%d/%m'), computeVnd=0, storageVnd=0,
+                                    networkVnd=0, inventoryVnd=0, totalVnd=0,
+                                    budgetTargetVnd=round(monthly_budget / monthrange(day.year, day.month)[1]))
+    for entry in ledger:
+        day = days.get(entry['cycleWindow'][:10])
+        if day is not None:
+            for key in ('computeVnd', 'storageVnd', 'networkVnd', 'totalVnd'):
+                day[key] += entry[key]
+    return list(days.values())
 
 
 @api.get('/dashboard')
@@ -169,12 +272,13 @@ def dashboard():
                    cycleWindow=r['period'], instanceId=r['vm_id'], instanceName=r['name'],
                    projectName=g.project['project_id'], flavorName=r['flavor'], vmStatus=r['status'],
                    computeVnd=r['compute'], storageVnd=r['storage'], networkVnd=r['network'],
-                   totalVnd=r['compute']+r['storage']+r['network'], appliedRatio=.2,
+                   totalVnd=r['compute']+r['storage']+r['network'], appliedRatio=float(SHUTOFF_RATIO) if r['status']=='SHUTOFF' else 1,
                    createdAt=r['period']) for r in db().execute(
                        'SELECT * FROM ledger WHERE scope=? ORDER BY period DESC', (g.project['scope'],))]
+    rates = effective_rates()
     flavor_rows = catalog.get('flavors', [])
     flavors = [{'id':f['id'],'name':f['name'],'vcpus':f.get('vcpus',1),'ramMb':f.get('ramMb',1024),
-                'diskGb':f.get('diskGb',10),'hourlyRateVnd':RATES.get(f['name'],0)} for f in flavor_rows]
+                'diskGb':f.get('diskGb',10),'hourlyRateVnd':rates.get(f['name'],0)} for f in flavor_rows]
     images = [{'id':i['id'],'name':i['name'],'status':'active','minDiskGb':0,'sizeMb':0,'osDistro':'Linux'}
               for i in catalog.get('images', [])]
     networks = [{'id':n['id'],'name':n['name'],'status':'ACTIVE','cidr':'','shared':False,'external':False}
@@ -182,9 +286,9 @@ def dashboard():
     instances = [{'id':v['id'],'name':v['name'],'projectId':g.project['project_id'],
                   'projectName':g.project['project_id'],'environment':'dev',
                   'flavorId':next((f['id'] for f in flavor_rows if f['name']==v.get('flavor')), ''),
-                  'imageId':v.get('imageId',''),'networkId':v.get('networkId',''),
+                  'imageId':v.get('image',''),'networkId':v.get('networkId',''),
                   'status':v['status'],'privateIp':(v.get('addresses') or [''])[0],
-                  'attachedVolumeGb':v.get('attachedVolumeGb',0),'createdAt':v.get('createdAt',datetime.now(timezone.utc).isoformat()),
+                  'floatingIp':v.get('floatingIpAddress'), 'attachedVolumeGb':v.get('attachedVolumeGb',0),'createdAt':v.get('createdAt',datetime.now(timezone.utc).isoformat()),
                   'uptimeHours':0,'hostNode':'OpenStack'} for v in vms]
     state.update(connection={'mode':g.project['mode'],'cloudName':'','authUrl':'','regionName':'RegionOne',
                             'projectName':g.project['project_id'],'username':session['username'],
@@ -192,9 +296,7 @@ def dashboard():
                             'keystoneStatus':'connected' if g.project['mode']=='real' else 'simulated',
                             'services':{k:'UP' for k in ('keystone','nova','neutron','glance','cinder')}},
                  flavors=flavors, images=images, networks=networks, instances=instances, ledger=ledger,
-                 spendSeries=[{'label':e['cycleWindow'],'computeVnd':e['computeVnd'],'storageVnd':e['storageVnd'],
-                               'networkVnd':e['networkVnd'],'inventoryVnd':0,'totalVnd':e['totalVnd'],
-                               'budgetTargetVnd':state['policy']['monthlyBudgetVnd']} for e in ledger])
+                 spendSeries=daily_spend(ledger, state['policy']['monthlyBudgetVnd']))
     return jsonify(state)
 
 
@@ -202,24 +304,24 @@ def dashboard():
 def feature_action(feature_path):
     """Persist the non-cloud prototype modules inside the signed-in project scope."""
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        abort(400, 'Dữ liệu không hợp lệ.')
+    db().execute('BEGIN IMMEDIATE')
     state = _feature_state()
     now = datetime.now(timezone.utc).isoformat()
     parts = feature_path.strip('/').split('/')
     result = {'ok': True}
-    if parts[:2] == ['invoices', 'generate']:
-        entries = [dict(r) for r in db().execute('SELECT * FROM ledger WHERE scope=?', (g.project['scope'],))]
-        subtotal = sum(r['compute'] + r['storage'] + r['network'] for r in entries)
-        inv = {'id':str(uuid4()),'invoiceNumber':f"SC-{uuid4().hex[:8].upper()}",
-               'tenantName':data.get('tenantName','Demo SME'),'taxCode':data.get('taxCode',''),
-               'projectName':g.project['project_id'],'periodLabel':data.get('periodLabel','Current period'),
-               'issuedAt':now,'dueDate':now,'status':'pending','subtotalVnd':subtotal,
-               'vatRate':state['policy']['vatRate'],'vatAmountVnd':round(subtotal*state['policy']['vatRate']),
-               'totalVnd':round(subtotal*(1+state['policy']['vatRate'])),'items':[]}
-        state['invoices'].append(inv); result=inv
+    if parts == ['invoices', 'generate']:
+        result = invoice_unbilled(g.project, data, state['policy']['vatRate'])
+        state['invoices'].append(result)
     elif parts[0] == 'invoices' and len(parts) == 3 and parts[2] == 'pay':
         inv=next((i for i in state['invoices'] if i['id']==parts[1]),None)
         if inv is None: abort(404,'Không tìm thấy hóa đơn trong project.')
         if inv['status']=='paid': abort(409,'Hóa đơn đã được thanh toán.')
+        if data.get('provider') == 'credit_balance':
+            if state['walletBalanceVnd'] < inv['totalVnd']:
+                abort(409, 'INSUFFICIENT_BALANCE')
+            state['walletBalanceVnd'] -= inv['totalVnd']
         inv.update(status='paid',paidAt=now,paymentMethod=data.get('provider'))
         tx={'id':str(uuid4()),'transactionRef':f"SIM-{uuid4().hex[:8]}",'invoiceId':inv['id'],
             'invoiceNumber':inv['invoiceNumber'],'provider':data.get('provider','vietqr'),
@@ -227,8 +329,8 @@ def feature_action(feature_path):
             'settlementTimeMs':0,'payerAccount':data.get('payerAccount','')}
         state['payments'].append(tx); result=tx
     elif parts[0] == 'wallet' and parts[1:] == ['topup']:
-        amount=int(data.get('amountVnd',0))
-        if amount<=0: abort(400,'Số tiền nạp phải lớn hơn 0.')
+        amount=data.get('amountVnd')
+        if type(amount) is not int or not 1 <= amount <= 1_000_000_000: abort(400,'Số tiền nạp phải là số nguyên từ 1 đến một tỷ đồng.')
         state['walletBalanceVnd']+=amount
         tx={'id':str(uuid4()),'transactionRef':f"SIM-TOPUP-{uuid4().hex[:6]}",
             'invoiceId':'','invoiceNumber':'TOPUP','provider':data.get('provider','vietqr'),
@@ -318,6 +420,16 @@ def register(app):
     def close_clouds(error):
         for conn in g.pop('cloud_connections', {}).values():
             conn.close()
+
+    @app.cli.command('grant-pricing-admin')
+    @click.argument('username')
+    def grant_pricing_admin(username):
+        account = db().execute('SELECT 1 FROM accounts WHERE username=?', (username,)).fetchone()
+        if not account:
+            raise click.ClickException('Tài khoản chưa tồn tại.')
+        with db():
+            db().execute('INSERT OR IGNORE INTO pricing_admins VALUES (?)', (username,))
+        click.echo(f'Đã cấp quyền quản lý bảng giá cho {username}.')
 
     @app.cli.command('add-user')
     @click.argument('username')

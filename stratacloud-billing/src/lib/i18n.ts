@@ -26,7 +26,7 @@ export const translations = {
     },
     overview: {
       title: 'Trung tâm điều hành tài chính & đám mây SME',
-      subtitle: 'Theo dõi chi tiêu OpenStack thời gian thực, hóa đơn VAT, thanh toán đa cổng và cảnh báo tồn kho tự động.',
+      subtitle: 'Theo dõi máy ảo, phí theo giờ và hóa đơn của project.',
       kpiMonthlySpend: 'Chi tiêu tháng này',
       kpiBudgetOf: 'Hạn mức ngân sách',
       kpiHourlyBurn: 'Tốc độ tiêu thụ / giờ',
@@ -113,7 +113,7 @@ export const translations = {
     },
     invoices: {
       title: 'Quản lý hóa đơn thương mại & Cổng thanh toán',
-      subtitle: 'Tổng hợp hóa đơn từ sổ cái tính phí OpenStack, xuất hóa đơn VAT và thanh toán tức thì qua VNPay, MoMo, Stripe hoặc VietQR.',
+      subtitle: 'Lập chứng từ theo tháng UTC từ các khoản phí của project, xuất CSV và thử thanh toán.',
       filterAll: 'Tất cả',
       filterPending: 'Chờ thanh toán',
       filterPaid: 'Đã thanh toán',
@@ -256,7 +256,7 @@ export const translations = {
     },
     overview: {
       title: 'SME Cloud Billing & Financial Operations',
-      subtitle: 'Real-time OpenStack spend analytics, VAT invoice automation, multi-gateway checkout, and smart inventory control.',
+      subtitle: 'Track virtual machines, hourly charges and invoices for this project.',
       kpiMonthlySpend: 'Month-to-Date Spend',
       kpiBudgetOf: 'Monthly budget cap',
       kpiHourlyBurn: 'Current Hourly Burn',
@@ -343,7 +343,7 @@ export const translations = {
     },
     invoices: {
       title: 'Commercial Invoices & Payment Gateway',
-      subtitle: 'Compile itemized OpenStack invoices, print VAT statements, and settle instantly via VNPay, MoMo, Stripe, or VietQR.',
+      subtitle: 'Issue monthly statements from project charges, export line items and try a simulated payment.',
       filterAll: 'All',
       filterPending: 'Pending',
       filterPaid: 'Paid',

@@ -1,10 +1,52 @@
-![StrataCloud Billing — Cổng VPS tự phục vụ trên OpenStack](docs/demo/portal/cover.png)
+![StrataCloud Billing — Cổng VPS tự phục vụ trên OpenStack](docs/demo/workspace/welcome.png)
 
 # StrataCloud Billing
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=101828) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white) ![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white) ![OpenStack](https://img.shields.io/badge/OpenStack-DevStack-ED1944?logo=openstack&logoColor=white)
+
 Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng chọn cấu hình, tạo máy ảo và theo dõi phí trong project của mình. Nhà vận hành có thể lấy UUID từ một dòng phí để tìm đúng máy trong OpenStack Horizon.
 
-**[Xem demo bảy màn hình](docs/demo/portal/portal-tour.mp4)** · **[Chạy thử](#chay-thu)** · **[Giải pháp cho doanh nghiệp](docs/commercial.md)** · **[Bảng giá lab](docs/commercial.md#gia-demo)**
+**[Demo DevStack thật](#demo-devstack)** · **[Xem demo giao diện · mock](docs/demo/workspace/project-tour.mp4)** · **[Ảnh giao diện](#workspace)** · **[Chạy thử](#chay-thu)** · **[Giải pháp thương mại](docs/commercial.md)** · **[Bảng giá demo](docs/commercial.md#gia-demo)**
+
+<a id="demo-devstack"></a>
+
+## Demo thực nghiệm trên DevStack thật · 11/12/2026
+
+Luồng tích hợp mới đã tạo VM qua StrataCloud trên project DevStack `devstack-alt`, ghi phí bằng worker Python, lập hóa đơn từ ledger SQLite, tải CSV, tắt VM để so UUID/trạng thái trên Horizon rồi bật lại. VM được **giữ ở trạng thái `ACTIVE`** sau demo; VM có sẵn trong project khác không bị thay đổi.
+
+| Kết quả | Bằng chứng |
+| --- | --- |
+| VM `sme-web-0355c2` · `m1.tiny` · UUID `15534bec-5f34-4e56-ad61-ab426591be83` · project `faa8c88b62dd4b9e8051fefd0d0bbc0a` | [Thông tin VM](docs/demo/devstack-real/vm.json) · [Ảnh ACTIVE trên portal](docs/demo/devstack-real/active.png) · [Ảnh cùng UUID trên Horizon khi SHUTOFF](docs/demo/devstack-real/horizon.png) |
+| Hai kỳ UTC có phí compute `1.200 đ/kỳ`, tổng trước thuế `2.400 đ` | [Lịch sử phí](docs/demo/devstack-real/billing.png) · [Stdout hai lần chạy worker](docs/demo/devstack-real/ubuntu-terminal.txt) |
+| Hóa đơn `SC-DAC0C4E8`: VAT mẫu 8% (`192 đ`), tổng `2.592 đ` | [Chi tiết hóa đơn](docs/demo/devstack-real/invoice-detail.png) · [CSV đã xuất](docs/demo/devstack-real/demo-invoice.csv) |
+
+**Video demo:** [Tham quan giao diện web trên DevStack](docs/demo/devstack-real/portal-devstack.mp4) · [Terminal Ubuntu: `openstack server show` và chạy worker hai lần](docs/demo/devstack-real/ubuntu-terminal.mp4). Video portal được dựng từ ảnh Selenium chụp trực tiếp các màn hình trong lúc chạy; video terminal được dựng từ stdout thực đã ghi bằng `tee`. UTM đang chạy GNOME Wayland và chặn desktop capture trực tiếp, nên các video không giả làm bản quay toàn desktop. Ảnh, CSV và log gốc vẫn được lưu kèm trong repo.
+
+| Portal · VM đang `ACTIVE` | Horizon · cùng UUID khi `SHUTOFF` |
+| --- | --- |
+| [![VM thật trên portal](docs/demo/devstack-real/active.png)](docs/demo/devstack-real/portal-devstack.mp4) | [![Đối chiếu VM trên Horizon](docs/demo/devstack-real/horizon.png)](docs/demo/devstack-real/horizon.png) |
+
+| Ledger phí theo giờ | Chi tiết hóa đơn đã xuất |
+| --- | --- |
+| [![Phí compute theo UUID và kỳ UTC](docs/demo/devstack-real/billing.png)](docs/demo/devstack-real/billing.png) | [![Chứng từ demo và tổng thanh toán](docs/demo/devstack-real/invoice-detail.png)](docs/demo/devstack-real/demo-invoice.csv) |
+
+> Hạ tầng VM, trạng thái Nova/Horizon, danh mục OpenStack và các dòng phí của VM là dữ liệu DevStack thật. VAT 8%, nội dung doanh nghiệp, kho/báo cáo/tự động hóa và thanh toán chỉ phục vụ demo; CSV là chứng từ thử nghiệm, không phải hóa đơn thuế hay xác nhận thanh toán.
+
+<a id="workspace"></a>
+
+## Không gian làm việc
+
+![Tổng quan StrataCloud trong project lab](docs/demo/workspace/overview.png)
+
+| Danh mục OpenStack | Đơn giá VPS |
+| --- | --- |
+| [![Image, flavor và mạng của project](docs/demo/workspace/catalog.png)](docs/demo/workspace/catalog.png) | [![Giá ACTIVE, SHUTOFF, volume và IP](docs/demo/workspace/pricing.png)](docs/demo/workspace/pricing.png) |
+
+Ảnh giao diện mới được chụp ở chế độ **mock**. Màu navy, cyan, thanh điều hướng và bố cục đăng nhập kế thừa thiết kế Cloud Portal của thành viên nhóm. Các luồng VM, mức sử dụng, bảng giá và hóa đơn dùng chung phiên đăng nhập Flask và project.
+
+- **Khách hàng** có thể tự đăng ký một project mock, chọn cấu hình VPS, theo dõi thời gian quan sát và lập hóa đơn từ sổ phí của project. Tài khoản real do nhà vận hành gắn với named cloud của Keystone.
+- **Người quản lý bảng giá** đặt đơn giá compute có hiệu lực từ một giờ UTC trong tương lai. Form tạo VM và worker đọc cùng bảng giá. Giá mới áp dụng trong cùng môi trường mock hoặc real.
+- **Đối soát** bắt đầu từ tháng UTC. Mỗi khoản phí chỉ xuất hiện trên một hóa đơn mới. Dòng chi tiết chứa UUID, trạng thái và kỳ ghi sổ của VM. Có thể xuất CSV hoặc thử thanh toán bằng ví mô phỏng.
 
 ## Một VM đi qua portal như thế nào?
 
@@ -14,7 +56,7 @@ Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng ch�
 | **Kiểm tra và vận hành.** Tab **Máy ảo** hiển thị UUID, IP, trạng thái, chi tiết và console log. | Yêu cầu bật, tắt hoặc xóa đi đến Nova. Cùng UUID có thể được tra cứu trên Horizon. |
 | **Đối chiếu phí.** Tab **Lịch sử phí** hiển thị từng kỳ UTC cùng tiền compute, storage và network. | Worker lấy mẫu trạng thái và ghi vào SQLite. Khóa duy nhất theo project, UUID và kỳ cho phép chạy lại mà giữ nguyên khoản đã ghi. |
 
-### Demo trên Ubuntu UTM
+### Video nghiệm thu DevStack trên Ubuntu UTM (giao diện trước khi hợp nhất)
 
 [![Giao diện tổng quan tài chính và các tab dịch vụ trong lần quay DevStack](docs/demo/portal/overview.png)](docs/demo/portal/portal-tour.mp4)
 
@@ -24,11 +66,11 @@ Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng ch�
 | [GNOME Terminal · 1 phút 15 giây](docs/demo/portal/ubuntu-terminal.mp4) | Dấu nhắc của máy Ubuntu UTM, UUID đọc từ Nova, hai lần chạy worker trong cùng kỳ và kết quả kiểm tra sau khi bật lại VM. |
 | [Vòng đời VM đến bước xóa · MP4](docs/demo/lab/stratacloud-demo.mp4) | Lần nghiệm thu trước trên một VM thử riêng, gồm tạo, tắt, đối chiếu, bật và xóa. |
 
-**Theo dấu một giao dịch.** Trong lần quay mới, portal cấp máy `sme-web-1cc032`. Khi worker quan sát máy ở trạng thái `ACTIVE`, flavor `m1.tiny` phát sinh 1.200 đ compute. Mở ảnh lịch sử phí rồi so UUID với ảnh Horizon hoặc terminal. Hai video mới có chú thích tiếng Việt và một số cảnh được tăng tốc. [Form cấp VPS](docs/demo/portal/create.png) · [Máy đã cấp](docs/demo/portal/active.png) · [Dòng phí](docs/demo/portal/billing.png) · [Horizon](docs/demo/portal/horizon.png) · [Terminal](docs/demo/portal/terminal.png)
+**Theo dấu giao dịch ở lần nghiệm thu trước.** Portal cấp máy `sme-web-1cc032`. Khi worker quan sát máy ở trạng thái `ACTIVE`, flavor `m1.tiny` phát sinh 1.200 đ compute. [Form cấp VPS](docs/demo/portal/create.png) · [Máy đã cấp](docs/demo/portal/active.png) · [Dòng phí](docs/demo/portal/billing.png) · [Horizon](docs/demo/portal/horizon.png) · [Terminal](docs/demo/portal/terminal.png)
 
 ### Các màn hình thương mại
 
-Bốn màn hình dưới đây dùng dữ liệu mô phỏng lưu theo project. Chúng cho phép thử quy trình từ chứng từ và kho đến báo cáo và chính sách ngân sách. Các khoản mẫu trong giao diện chưa đi qua ngân hàng hoặc cổng thanh toán.
+Các ảnh dưới đây ghi lại phiên bản trước khi hợp nhất. Chúng cho phép thử quy trình từ chứng từ và kho đến báo cáo và chính sách ngân sách. Các khoản mẫu trong giao diện chưa đi qua ngân hàng hoặc cổng thanh toán.
 
 | Hóa đơn và thanh toán | Kho tài nguyên |
 | --- | --- |
@@ -44,13 +86,13 @@ Bốn màn hình dưới đây dùng dữ liệu mô phỏng lưu theo project. 
 
 | Lớp | Công nghệ | Vai trò |
 | --- | --- | --- |
-| Web | React 19, TypeScript, Vite, Tailwind CSS | Bảy màn hình dùng chung phiên đăng nhập. [Mã giao diện](stratacloud-billing/src/App.tsx) |
+| Web | React 19, TypeScript, Vite, Tailwind CSS | Mười màn hình dùng chung phiên đăng nhập. [Mã giao diện](stratacloud-billing/src/App.tsx) |
 | API | Python, Flask, OpenStack SDK | Tra tài khoản và project ở server, kiểm tra yêu cầu, lấy danh mục và gửi lệnh cho hạ tầng. [API](app/portal.py) · [Adapter SDK](openstack_client/portal.py) |
 | Hạ tầng lab | OpenStack DevStack trên Ubuntu UTM | Keystone cấp token theo project, Nova quản lý VM, Glance cung cấp image, Neutron quản lý mạng và Cinder cung cấp thông tin volume. Horizon dùng để đối chiếu. |
 | Tính cước | Worker Python, SQLite | Lưu sổ giao dịch theo giờ UTC và giữ lịch sử sau khi xóa VM. [Worker](billing/worker.py) · [Schema](database/storage.py) |
 | Kiểm chứng | pytest, Node.js Test Runner, Selenium, FFmpeg | Kiểm tra phạm vi project, công thức billing và ghi lại thao tác trên ứng dụng đang chạy. [Kết quả nghiệm thu](docs/test-plan.md) |
 
-**Một giờ được tính như thế nào?** Worker có thể quét mỗi 60 giây. Trạng thái tính được phí mà nó quan sát đầu tiên trong giờ UTC quyết định khoản phí cho giờ đó. Compute của `m1.tiny` là 1.200 đ khi `ACTIVE` hoặc 240 đ khi `SHUTOFF`. Volume gắn vào máy và floating IP được cộng riêng. `BUILD` và `ERROR` được bỏ qua. Đo thời lượng từng trạng thái, kiểm tra số dư trước cấp phát, thu tiền và xuất hóa đơn tự động là các mốc phát triển thương mại. [Quy tắc và ví dụ tính phí](docs/commercial.md#gia-demo)
+**Một giờ được tính như thế nào?** Worker có thể quét mỗi 60 giây. Trạng thái tính được phí mà nó quan sát đầu tiên trong giờ UTC quyết định khoản phí cho giờ đó. Compute của `m1.tiny` là 1.200 đ khi `ACTIVE` hoặc 240 đ khi `SHUTOFF`. Volume gắn vào máy và floating IP được cộng riêng. `BUILD` và `ERROR` được bỏ qua. Màn hình sử dụng hiển thị thời gian ước tính từ các lần lấy mẫu. Hóa đơn tháng đọc số tiền đã chốt trong sổ giờ UTC. Kiểm tra số dư trước cấp phát, thu tiền qua ngân hàng và tự động chốt kỳ là các mốc phát triển tiếp theo. [Quy tắc và ví dụ tính phí](docs/commercial.md#gia-demo)
 
 <a id="chay-thu"></a>
 

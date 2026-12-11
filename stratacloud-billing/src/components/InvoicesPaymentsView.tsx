@@ -11,6 +11,7 @@ import {
   Clock,
   AlertCircle,
 } from 'lucide-react';
+import { api } from '../lib/portal';
 import { formatCsvReport } from '../lib/billingEngine';
 import { formatDateOnly, formatMoney, formatShortDate } from '../lib/format';
 import type { Locale } from '../lib/i18n';
@@ -46,9 +47,9 @@ export function InvoicesPaymentsView({
   const [checkoutInvoice, setCheckoutInvoice] = useState<Invoice | null>(null);
 
   // Generate invoice form
-  const [tenantName, setTenantName] = useState('AnPhat Commerce Co., Ltd');
-  const [taxCode, setTaxCode] = useState('0401827491');
-  const [periodLabel, setPeriodLabel] = useState('2026-12');
+  const [tenantName, setTenantName] = useState('');
+  const [taxCode, setTaxCode] = useState('');
+  const [periodLabel, setPeriodLabel] = useState(() => new Date().toISOString().slice(0, 7));
   const [genError, setGenError] = useState<string | null>(null);
 
   // Payment checkout form
@@ -58,6 +59,7 @@ export function InvoicesPaymentsView({
   const [payBusy, setPayBusy] = useState(false);
 
   // Top-up wallet form
+  const [topUpError, setTopUpError] = useState('');
   const [topUpAmount, setTopUpAmount] = useState(10_000_000);
   const [topUpProvider, setTopUpProvider] = useState<PaymentGatewayProvider>('vnpay');
   const [topUpAccount, setTopUpAccount] = useState('Vietcombank ···· 4821');
@@ -82,15 +84,11 @@ export function InvoicesPaymentsView({
       return;
     }
     setGenError(null);
-    const res = await fetch('/api/invoices/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantName, taxCode, periodLabel }),
-    });
-    if (res.ok) {
+    try {
+      await api('/invoices/generate', { tenantName, taxCode, periodLabel });
       setShowGenerateModal(false);
       await onRefresh();
-    }
+    } catch (e) { setGenError(String(e)); }
   }
 
   async function handlePayInvoice(e: FormEvent) {
@@ -121,7 +119,7 @@ export function InvoicesPaymentsView({
       }
       setCheckoutInvoice(null);
       await onRefresh();
-    } finally {
+    } catch (e) { setPayError(String(e)); } finally {
       setPayBusy(false);
     }
   }
@@ -129,17 +127,12 @@ export function InvoicesPaymentsView({
   async function handleTopUp(e: FormEvent) {
     e.preventDefault();
     if (topUpAmount <= 0) return;
-    await fetch('/api/wallet/topup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        amountVnd: topUpAmount,
-        provider: topUpProvider,
-        payerAccount: topUpAccount,
-      }),
-    });
-    setShowTopUpModal(false);
-    await onRefresh();
+    setTopUpError('');
+    try {
+      await api('/wallet/topup', { amountVnd: topUpAmount, provider: topUpProvider, payerAccount: topUpAccount });
+      setShowTopUpModal(false);
+      await onRefresh();
+    } catch (e) { setTopUpError(String(e)); }
   }
 
   function downloadInvoiceCsv(inv: Invoice) {
@@ -298,6 +291,7 @@ export function InvoicesPaymentsView({
                   <tr key={inv.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                     <td className="py-3.5 px-6 font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {inv.invoiceNumber}
+                      {!inv.source && <small>{locale === 'vi' ? 'Mẫu lưu từ bản trước' : 'Legacy demo'}</small>}
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-slate-900 dark:text-slate-100">
@@ -414,10 +408,10 @@ export function InvoicesPaymentsView({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    {t.fieldPeriod}
+                    {t.fieldPeriod} (UTC)
                   </label>
                   <input
-                    type="text"
+                    type="month" required
                     value={periodLabel}
                     onChange={(e) => setPeriodLabel(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -554,6 +548,7 @@ export function InvoicesPaymentsView({
               {t.topUpTitle}
             </h2>
             <form onSubmit={handleTopUp} className="mt-4 space-y-4">
+              {topUpError && <p role="alert">{topUpError}</p>}
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
                   {t.topUpAmount}
@@ -620,7 +615,7 @@ export function InvoicesPaymentsView({
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  CLOUD PORTAL COMMERCIAL VAT INVOICE
+                  {locale === 'vi' ? 'CHỨNG TỪ DỊCH VỤ · STRATACLOUD LAB' : 'SERVICE STATEMENT · STRATACLOUD LAB'}
                 </div>
                 <h2 className="text-xl font-semibold font-mono text-slate-900 dark:text-slate-100 mt-1">
                   {selectedInvoice.invoiceNumber}

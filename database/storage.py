@@ -24,6 +24,25 @@ CREATE TABLE IF NOT EXISTS ledger (
     compute INTEGER NOT NULL, storage INTEGER NOT NULL, network INTEGER NOT NULL,
     PRIMARY KEY(scope, vm_id, period)
 );
+CREATE TABLE IF NOT EXISTS pricing_admins (
+    username TEXT PRIMARY KEY REFERENCES accounts(username)
+);
+CREATE TABLE IF NOT EXISTS flavor_rates (
+    mode TEXT NOT NULL, flavor TEXT NOT NULL, effective_hour TEXT NOT NULL,
+    hourly_vnd INTEGER NOT NULL CHECK(hourly_vnd > 0),
+    PRIMARY KEY(mode, flavor, effective_hour)
+);
+CREATE TABLE IF NOT EXISTS meter_samples (
+    scope TEXT NOT NULL REFERENCES projects(scope), vm_id TEXT NOT NULL,
+    name TEXT NOT NULL, status TEXT NOT NULL, observed INTEGER NOT NULL,
+    active_seconds INTEGER NOT NULL, shutoff_seconds INTEGER NOT NULL,
+    PRIMARY KEY(scope, vm_id)
+);
+CREATE TABLE IF NOT EXISTS invoiced_charges (
+    scope TEXT NOT NULL, vm_id TEXT NOT NULL, period TEXT NOT NULL, invoice_id TEXT NOT NULL,
+    PRIMARY KEY(scope, vm_id, period),
+    FOREIGN KEY(scope, vm_id, period) REFERENCES ledger(scope, vm_id, period)
+);
 CREATE TABLE IF NOT EXISTS portal_state (
     scope TEXT PRIMARY KEY REFERENCES projects(scope), payload TEXT NOT NULL
 );

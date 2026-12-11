@@ -1,8 +1,8 @@
-export interface Session { username: string; project: string; mode: 'mock' | 'real' }
+export interface Session { username: string; project: string; mode: 'mock' | 'real'; pricingAdmin: boolean }
 export interface Resource { id: string; name: string }
 export interface Catalog {
   images: Resource[];
-  flavors: (Resource & { hourlyRateVnd: number | null })[];
+  flavors: (Resource & { hourlyRateVnd: number | null; vcpus: number; ramMb: number; diskGb: number })[];
   networks: Resource[];
 }
 export interface Vm extends Resource {

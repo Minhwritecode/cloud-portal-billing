@@ -18,7 +18,9 @@ export function OverviewView({ data, locale, onNavigate, onOpenTopUp }: Overview
   const currency = data.policy.currency;
   const rate = data.policy.usdExchangeRate;
 
-  const monthlySpend = data.spendSeries.reduce((sum, p) => sum + p.totalVnd, 0);
+  const month = new Date().toISOString().slice(0, 7);
+  const monthlySpend = data.ledger.filter(entry => entry.cycleWindow.startsWith(month))
+    .reduce((sum, entry) => sum + entry.totalVnd, 0);
   const budgetPct = Math.min(100, Math.round((monthlySpend / Math.max(1, data.policy.monthlyBudgetVnd)) * 100));
 
   const flavorMap = new Map(data.flavors.map((f) => [f.id, f]));

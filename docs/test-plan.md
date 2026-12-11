@@ -4,6 +4,19 @@ Mục đã đánh dấu có code trong repo, kết quả test local hoặc kết
 
 Các mục đã hoàn thành bên dưới áp dụng cho bản demo tính phí theo giờ. Nghiệm thu cuối kỳ trong đề cương còn yêu cầu ví khách hàng, đo thời gian sử dụng, tính cước theo phút hoặc giây và chặn tạo VM khi số dư không đủ.
 
+## Nghiệm thu giao diện hợp nhất
+
+- DevStack thật (11/12/2026): đăng nhập portal theo project `faa8c88b62dd4b9e8051fefd0d0bbc0a`, tạo `sme-web-0355c2`, UUID `15534bec-5f34-4e56-ad61-ab426591be83`, rồi xác nhận cùng UUID trong Horizon ở `SHUTOFF` và bật lại thành `ACTIVE`. [VM](demo/devstack-real/vm.json) · [Portal](demo/devstack-real/active.png) · [Horizon](demo/devstack-real/horizon.png)
+- Billing real: hai kỳ UTC có compute `1.200 đ` mỗi kỳ; hai lần chạy lại worker trả `0 giao dịch mới`, giữ một dòng duy nhất cho mỗi project–VM–kỳ. Hóa đơn `SC-DAC0C4E8` lấy đúng hai dòng ledger, subtotal `2.400 đ`, VAT mẫu `192 đ`, total `2.592 đ`; CSV đã tải từ UI. [Lịch sử phí](demo/devstack-real/billing.png) · [Chi tiết](demo/devstack-real/invoice-detail.png) · [CSV](demo/devstack-real/demo-invoice.csv) · [Stdout worker](demo/devstack-real/ubuntu-terminal.txt)
+- Kiểm tra cô lập: tài khoản ở project `devstack` không thấy VM mới của project `devstack-alt` qua danh sách và API chi tiết.
+- [Video walkthrough portal](demo/devstack-real/portal-devstack.mp4) và [video terminal](demo/devstack-real/ubuntu-terminal.mp4) được dựng từ ảnh browser/đầu ra lệnh đã thu. Session Ubuntu UTM dùng GNOME Wayland, không cho script chụp desktop trực tiếp.
+
+- Đọc danh mục thật qua adapter của portal với named cloud `devstack`: 1 image, 12 flavor, 3 mạng. SDK trả đủ vCPU, RAM và disk cho 12 flavor. Lần kiểm tra này chỉ đọc danh mục.
+
+- Firefox trên desktop: tự đăng ký project mock, tạo VM, mở danh mục OpenStack, xem bảng giá và thời gian quan sát. Lập hóa đơn tháng với 1.200 đ compute và tổng 1.296 đ sau thuế mẫu. Trên viewport 390 px, mở menu và xem usage của cùng VM.
+- Kiểm thử Flask với SQLite tạm: hai project riêng, hai yêu cầu lập hóa đơn đồng thời chỉ cấp một chứng từ, phí tháng kế tiếp được tách riêng, thanh toán bằng ví chỉ trừ một lần. Đơn giá mới áp dụng từ đúng giờ hiệu lực. Đăng ký công khai chỉ hoạt động ở chế độ mock.
+- Build React/TypeScript thành công. 8 bài test Python và 9 bài test TypeScript đạt. [Ảnh tổng quan](demo/workspace/overview.png) · [Video thao tác trong chế độ mock](demo/workspace/project-tour.mp4)
+
 ## Phase 1 — Demo giữa kỳ
 
 - [x] Chạy script trên Ubuntu VM, xác thực với Keystone và đọc tài nguyên qua Python SDK. Kết quả đã ghi nhận là `PHASE 1 RESULT: PASS`.
@@ -64,6 +77,6 @@ Các mục đã hoàn thành bên dưới áp dụng cho bản demo tính phí t
 - React tạo VM `sme-web-394ddf` với UUID `cf52e858-22ac-406c-9687-24307ba7e626`. Nova báo ACTIVE, Horizon hiển thị SHUTOFF sau lệnh tắt. Lịch sử phí và worker ghi một giao dịch 1.200 đồng. Portal hiển thị DELETED trong cảnh cuối và SDK đã xác nhận UUID biến mất. [Video portal](demo/lab/stratacloud-demo.mp4)
 - GNOME Terminal dùng VM thử riêng `sme-cli-8b59c8`, UUID `1a087d51-8f64-4596-9303-1c027f13a854`. Ba cảnh đầu ghi danh mục, cấp phát và hai lần chạy worker. Sau một lần gián đoạn, bộ quay tiếp tục từ SHUTOFF trên cùng UUID. [Video terminal](demo/lab/ubuntu-terminal.mp4)
 
-Kịch bản trình diễn gồm các bước tạo VM, đối chiếu Horizon, xem phí, bật/tắt và dọn VM trong [hướng dẫn chạy lab](setup.md#3-chạy-trên-devstack).
+Kịch bản trình diễn gồm các bước tạo VM, đối chiếu Horizon, xem phí, bật/tắt và dọn VM trong [hướng dẫn chạy lab](setup.md#demo-devstack-ubuntu).
 
 Xem [phân công cho nhóm 3–4 người](runbook.md#việc-tiếp-theo-và-phân-công) và [checklist vận hành DevStack](phase-0-checklist.md).

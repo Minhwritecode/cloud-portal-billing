@@ -1,0 +1,3 @@
+InvoiceNumber,Tenant,TaxCode,Item,Category,Qty,Unit,UnitPriceVND,AmountVND
+SC-DAC0C4E8,Doanh nghiệp mẫu Strata,DEMO-001,sme-web-0355c2 · m1.tiny · ACTIVE · 2026-12-11T11:00:00+00:00 · 15534bec-5f34-4e56-ad61-ab426591be83,compute,1,kỳ,1200,1200
+SC-DAC0C4E8,Doanh nghiệp mẫu Strata,DEMO-001,sme-web-0355c2 · m1.tiny · ACTIVE · 2026-12-11T13:00:00+00:00 · 15534bec-5f34-4e56-ad61-ab426591be83,compute,1,kỳ,1200,1200
