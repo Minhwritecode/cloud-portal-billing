@@ -2,9 +2,35 @@
 
 # StrataCloud Billing
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=101828) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white) ![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white) ![OpenStack](https://img.shields.io/badge/OpenStack-DevStack-ED1944?logo=openstack&logoColor=white)
+
 Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng chọn cấu hình, tạo máy ảo và theo dõi phí trong project của mình. Nhà vận hành có thể lấy UUID từ một dòng phí để tìm đúng máy trong OpenStack Horizon.
 
-**[Xem demo giao diện mới · mock](docs/demo/workspace/project-tour.mp4)** · **[Ảnh giao diện](#workspace)** · **[Video DevStack của bản trước](docs/demo/portal/portal-tour.mp4)** · **[Chạy thử](#chay-thu)** · **[Giải pháp cho doanh nghiệp](docs/commercial.md)** · **[Bảng giá lab](docs/commercial.md#gia-demo)**
+**[Demo DevStack thật](#demo-devstack)** · **[Xem demo giao diện · mock](docs/demo/workspace/project-tour.mp4)** · **[Ảnh giao diện](#workspace)** · **[Chạy thử](#chay-thu)** · **[Giải pháp thương mại](docs/commercial.md)** · **[Bảng giá demo](docs/commercial.md#gia-demo)**
+
+<a id="demo-devstack"></a>
+
+## Demo thực nghiệm trên DevStack thật · 11/12/2026
+
+Luồng tích hợp mới đã tạo VM qua StrataCloud trên project DevStack `devstack-alt`, ghi phí bằng worker Python, lập hóa đơn từ ledger SQLite, tải CSV, tắt VM để so UUID/trạng thái trên Horizon rồi bật lại. VM được **giữ ở trạng thái `ACTIVE`** sau demo; VM có sẵn trong project khác không bị thay đổi.
+
+| Kết quả | Bằng chứng |
+| --- | --- |
+| VM `sme-web-0355c2` · `m1.tiny` · UUID `15534bec-5f34-4e56-ad61-ab426591be83` · project `faa8c88b62dd4b9e8051fefd0d0bbc0a` | [Thông tin VM](docs/demo/devstack-real/vm.json) · [Ảnh ACTIVE trên portal](docs/demo/devstack-real/active.png) · [Ảnh cùng UUID trên Horizon khi SHUTOFF](docs/demo/devstack-real/horizon.png) |
+| Hai kỳ UTC có phí compute `1.200 đ/kỳ`, tổng trước thuế `2.400 đ` | [Lịch sử phí](docs/demo/devstack-real/billing.png) · [Stdout hai lần chạy worker](docs/demo/devstack-real/ubuntu-terminal.txt) |
+| Hóa đơn `SC-DAC0C4E8`: VAT mẫu 8% (`192 đ`), tổng `2.592 đ` | [Chi tiết hóa đơn](docs/demo/devstack-real/invoice-detail.png) · [CSV đã xuất](docs/demo/devstack-real/demo-invoice.csv) |
+
+**Video demo:** [Tham quan giao diện web trên DevStack](docs/demo/devstack-real/portal-devstack.mp4) · [Terminal Ubuntu: `openstack server show` và chạy worker hai lần](docs/demo/devstack-real/ubuntu-terminal.mp4). Video portal được dựng từ ảnh Selenium chụp trực tiếp các màn hình trong lúc chạy; video terminal được dựng từ stdout thực đã ghi bằng `tee`. UTM đang chạy GNOME Wayland và chặn desktop capture trực tiếp, nên các video không giả làm bản quay toàn desktop. Ảnh, CSV và log gốc vẫn được lưu kèm trong repo.
+
+| Portal · VM đang `ACTIVE` | Horizon · cùng UUID khi `SHUTOFF` |
+| --- | --- |
+| [![VM thật trên portal](docs/demo/devstack-real/active.png)](docs/demo/devstack-real/portal-devstack.mp4) | [![Đối chiếu VM trên Horizon](docs/demo/devstack-real/horizon.png)](docs/demo/devstack-real/horizon.png) |
+
+| Ledger phí theo giờ | Chi tiết hóa đơn đã xuất |
+| --- | --- |
+| [![Phí compute theo UUID và kỳ UTC](docs/demo/devstack-real/billing.png)](docs/demo/devstack-real/billing.png) | [![Chứng từ demo và tổng thanh toán](docs/demo/devstack-real/invoice-detail.png)](docs/demo/devstack-real/demo-invoice.csv) |
+
+> Hạ tầng VM, trạng thái Nova/Horizon, danh mục OpenStack và các dòng phí của VM là dữ liệu DevStack thật. VAT 8%, nội dung doanh nghiệp, kho/báo cáo/tự động hóa và thanh toán chỉ phục vụ demo; CSV là chứng từ thử nghiệm, không phải hóa đơn thuế hay xác nhận thanh toán.
 
 <a id="workspace"></a>
 
@@ -40,7 +66,7 @@ Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng ch�
 | [GNOME Terminal · 1 phút 15 giây](docs/demo/portal/ubuntu-terminal.mp4) | Dấu nhắc của máy Ubuntu UTM, UUID đọc từ Nova, hai lần chạy worker trong cùng kỳ và kết quả kiểm tra sau khi bật lại VM. |
 | [Vòng đời VM đến bước xóa · MP4](docs/demo/lab/stratacloud-demo.mp4) | Lần nghiệm thu trước trên một VM thử riêng, gồm tạo, tắt, đối chiếu, bật và xóa. |
 
-**Theo dấu một giao dịch.** Trong lần quay mới, portal cấp máy `sme-web-1cc032`. Khi worker quan sát máy ở trạng thái `ACTIVE`, flavor `m1.tiny` phát sinh 1.200 đ compute. Mở ảnh lịch sử phí rồi so UUID với ảnh Horizon hoặc terminal. Hai video mới có chú thích tiếng Việt và một số cảnh được tăng tốc. [Form cấp VPS](docs/demo/portal/create.png) · [Máy đã cấp](docs/demo/portal/active.png) · [Dòng phí](docs/demo/portal/billing.png) · [Horizon](docs/demo/portal/horizon.png) · [Terminal](docs/demo/portal/terminal.png)
+**Theo dấu giao dịch ở lần nghiệm thu trước.** Portal cấp máy `sme-web-1cc032`. Khi worker quan sát máy ở trạng thái `ACTIVE`, flavor `m1.tiny` phát sinh 1.200 đ compute. [Form cấp VPS](docs/demo/portal/create.png) · [Máy đã cấp](docs/demo/portal/active.png) · [Dòng phí](docs/demo/portal/billing.png) · [Horizon](docs/demo/portal/horizon.png) · [Terminal](docs/demo/portal/terminal.png)
 
 ### Các màn hình thương mại
 

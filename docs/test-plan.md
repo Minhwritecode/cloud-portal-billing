@@ -6,6 +6,11 @@ Các mục đã hoàn thành bên dưới áp dụng cho bản demo tính phí t
 
 ## Nghiệm thu giao diện hợp nhất
 
+- DevStack thật (11/12/2026): đăng nhập portal theo project `faa8c88b62dd4b9e8051fefd0d0bbc0a`, tạo `sme-web-0355c2`, UUID `15534bec-5f34-4e56-ad61-ab426591be83`, rồi xác nhận cùng UUID trong Horizon ở `SHUTOFF` và bật lại thành `ACTIVE`. [VM](demo/devstack-real/vm.json) · [Portal](demo/devstack-real/active.png) · [Horizon](demo/devstack-real/horizon.png)
+- Billing real: hai kỳ UTC có compute `1.200 đ` mỗi kỳ; hai lần chạy lại worker trả `0 giao dịch mới`, giữ một dòng duy nhất cho mỗi project–VM–kỳ. Hóa đơn `SC-DAC0C4E8` lấy đúng hai dòng ledger, subtotal `2.400 đ`, VAT mẫu `192 đ`, total `2.592 đ`; CSV đã tải từ UI. [Lịch sử phí](demo/devstack-real/billing.png) · [Chi tiết](demo/devstack-real/invoice-detail.png) · [CSV](demo/devstack-real/demo-invoice.csv) · [Stdout worker](demo/devstack-real/ubuntu-terminal.txt)
+- Kiểm tra cô lập: tài khoản ở project `devstack` không thấy VM mới của project `devstack-alt` qua danh sách và API chi tiết.
+- [Video walkthrough portal](demo/devstack-real/portal-devstack.mp4) và [video terminal](demo/devstack-real/ubuntu-terminal.mp4) được dựng từ ảnh browser/đầu ra lệnh đã thu. Session Ubuntu UTM dùng GNOME Wayland, không cho script chụp desktop trực tiếp.
+
 - Đọc danh mục thật qua adapter của portal với named cloud `devstack`: 1 image, 12 flavor, 3 mạng. SDK trả đủ vCPU, RAM và disk cho 12 flavor. Lần kiểm tra này chỉ đọc danh mục.
 
 - Firefox trên desktop: tự đăng ký project mock, tạo VM, mở danh mục OpenStack, xem bảng giá và thời gian quan sát. Lập hóa đơn tháng với 1.200 đ compute và tổng 1.296 đ sau thuế mẫu. Trên viewport 390 px, mở menu và xem usage của cùng VM.

@@ -104,25 +104,35 @@ Session cookie xác định tài khoản. Flask tra project và cloud ở phía 
 | GET /api/vms/{id}/console | Trả output dạng văn bản. |
 | GET /api/billing | Trả entries và totalVnd của project. Mỗi dòng có kỳ UTC, UUID VM, trạng thái và các thành phần phí. |
 
-## Quay lại demo trên màn hình Ubuntu
+## Chạy lại demo DevStack trên Ubuntu
 
-Chạy từ một phiên desktop Ubuntu đang mở. Cần Firefox, geckodriver, `xwininfo`, GNOME Terminal, `gdbus` và một phiên X11 hoặc XWayland. Script mở một profile Firefox mới và một cửa sổ GNOME Terminal dưới tài khoản Ubuntu hiện tại. Mật khẩu portal được sinh tạm cho lần chạy. Thông tin đăng nhập Horizon được lấy từ named cloud và nhập giữa hai đoạn ghi hình.
-
-Chọn một project demo trống có image CirrOS, flavor `m1.tiny` và mạng `private`, cùng một named cloud thuộc project thứ hai. Build React trước. Thay địa chỉ Horizon bên dưới bằng dashboard cùng host với Keystone của lab. Dùng thư mục đầu ra trống.
+Chạy trong phiên desktop Ubuntu đang đăng nhập. Cần Firefox, geckodriver, GNOME Terminal, `xwininfo`, gdbus, Python SDK và một React build đã tạo. Chọn named cloud trỏ tới project trống có image CirrOS, flavor `m1.tiny` và mạng `private`; chọn một project thứ hai để kiểm tra cô lập. Horizon phải cùng host Keystone.
 
 ```bash
 source .venv/bin/activate
 python -m pip install selenium imageio-ffmpeg pillow
-python scripts/record_lab.py --cloud devstack --other-cloud devstack-alt \
-  --horizon http://DEVSTACK_VM_IP/dashboard --output /tmp/stratacloud-demo
+npm --prefix stratacloud-billing run build
+python scripts/record_lab.py \
+  --cloud devstack-alt --other-cloud devstack \
+  --horizon http://DEVSTACK_IP/dashboard \
+  --output /tmp/stratacloud-demo \
+  --database cloudportal.db --keep-vm
 ```
 
-Các cảnh quay gồm bảy màn hình portal, hai lần chạy worker, đối chiếu UUID trên Horizon và vòng đời VM. Trong phần thương mại, script lập hóa đơn mẫu, xuất hai đơn vị trong kho, chạy báo cáo và lưu ngưỡng cảnh báo ngân sách. Video MP4 có chú thích tiếng Việt. Script kiểm tra hai project và dùng SQLite tạm riêng cho lần quay.
+Script đăng ký hai tài khoản portal, sinh mật khẩu ngẫu nhiên và chỉ in mật khẩu đó vào terminal. Database mặc định được giữ ở `cloudportal.db`; đừng đưa mật khẩu vào README hoặc commit. Thay tên cloud, host Horizon và thư mục đầu ra theo lab của bạn. `--keep-vm` giữ VM cả khi demo dừng sớm; khi thành công, script xác minh lại trạng thái `ACTIVE`.
 
-Thêm `--keep-vm` vào lệnh trên nếu muốn mở lại máy sau buổi demo. Tùy chọn này giữ VM cả khi phiên ghi hình bị ngắt. Khi kết thúc thành công, VM ở `ACTIVE`. Theo mặc định script xóa máy thử. Một VM giữ lại tiếp tục dùng quota của project. Chạy tiếp phần CLI bên dưới trên **project demo trống khác** nếu bạn đã giữ VM và vẫn muốn quay bài xóa máy.
+Bản demo lưu ảnh từ trình duyệt, CSV hóa đơn, metadata VM, stdout lệnh và hai video walkthrough. Video portal ghép các ảnh browser chụp khi thao tác; video terminal trình bày stdout thực đã thu bằng `tee`. GNOME Wayland trong UTM không cấp quyền desktop capture trực tiếp cho script. Những phần thương mại như kho, báo cáo, chính sách ngân sách, VAT 8% và thanh toán được mô phỏng; VM, Nova/Horizon và ledger của project chọn chạy là thật.
 
-Để quay riêng phần thực hành CLI trong GNOME Terminal thật trên Ubuntu, dùng cùng môi trường Python và một project demo trống. Script mở một cửa sổ X11 riêng, xác thực bằng named cloud, tạo một VM CirrOS riêng cho clip, kiểm tra phí và xóa VM. Lệnh dưới đây tạo một tệp MP4 mới.
+Để tiếp tục một phiên đã tạo VM nhưng bị ngắt giữa chừng, dùng cùng database, username và thư mục đầu ra, đồng thời truyền mật khẩu qua biến môi trường. Cờ `--resume-vm` không tạo VM mới:
 
 ```bash
-python scripts/record_terminal.py --cloud devstack --output /tmp/ubuntu-terminal.mp4
+export STRATACLOUD_DEMO_PASSWORD='mật-khẩu-đã-in-khi-tạo-tài-khoản'
+python scripts/record_lab.py \
+  --cloud devstack-alt --other-cloud devstack \
+  --horizon http://DEVSTACK_IP/dashboard \
+  --output /tmp/stratacloud-demo --database cloudportal.db \
+  --keep-vm --resume-vm VM_UUID
+unset STRATACLOUD_DEMO_PASSWORD
 ```
+
+`scripts/record_terminal.py` là kịch bản CLI cũ có thể tạo rồi xóa VM thử; chạy riêng chỉ trên project thử nghiệm nếu cần minh họa vòng đời xóa máy.

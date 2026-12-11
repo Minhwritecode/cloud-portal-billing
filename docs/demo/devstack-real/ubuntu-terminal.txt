@@ -1,0 +1,26 @@
+
+tienminh23it162@tienminh23it162-Apple-Virtualization-Generic-Platform:~/cloud-portal-billing$ openstack --os-cloud devstack-alt server show 15534bec-5f34-4e56-ad61-ab426591be83 -c name -c status -c flavor -f yaml
+flavor:
+  description: null
+  disk: 1
+  ephemeral: 0
+  extra_specs:
+    hw_rng:allowed: 'True'
+  id: m1.tiny
+  is_disabled: null
+  is_public: true
+  location: null
+  name: m1.tiny
+  original_name: m1.tiny
+  ram: 512
+  rxtx_factor: null
+  swap: 0
+  vcpus: 1
+name: sme-web-0355c2
+status: ACTIVE
+
+tienminh23it162@tienminh23it162-Apple-Virtualization-Generic-Platform:~/cloud-portal-billing$ python -m billing.worker
+0 giao dịch mới
+
+tienminh23it162@tienminh23it162-Apple-Virtualization-Generic-Platform:~/cloud-portal-billing$ python -m billing.worker
+0 giao dịch mới

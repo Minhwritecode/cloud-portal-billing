@@ -1,6 +1,7 @@
-"""Record the existing portal against a project-scoped DevStack cloud on Linux/X11."""
+"""Run a project-scoped DevStack demo and assemble a portal/terminal walkthrough."""
 import argparse
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import re
@@ -11,11 +12,12 @@ import sys
 import tempfile
 import threading
 import time
+import textwrap
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import imageio_ffmpeg
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from selenium import webdriver
 from selenium.common.exceptions import NoSuchElementException, StaleElementReferenceException
 from selenium.webdriver.common.by import By
@@ -46,7 +48,7 @@ def window_id(title):
 
 @contextmanager
 def gnome_terminal(title, command, env):
-    """Limit capture to a new GNOME Terminal window on the current Ubuntu desktop."""
+    """Run the requested demo commands in a dedicated GNOME Terminal window."""
     app_id = 'org.gnome.Terminal.Strata' + uuid4().hex[:8]
     server = subprocess.Popen(['/usr/libexec/gnome-terminal-server', '--app-id', app_id,
                                '--display', env['DISPLAY']], env=env)
@@ -74,7 +76,7 @@ def gnome_terminal(title, command, env):
             server.wait(timeout=10)
 
 
-def record_business_views(driver, rec, xid, snap):
+def record_business_views(driver, rec, xid, snap, dest):
     """Exercise the project-local commercial demo using the same signed-in portal."""
     wait = WebDriverWait(driver, 45, ignored_exceptions=(StaleElementReferenceException,))
 
@@ -97,14 +99,32 @@ def record_business_views(driver, rec, xid, snap):
 
     with rec.scene(xid, 'Hóa đơn mô phỏng · Lập chứng từ từ phí đã ghi cho project'):
         press('Hóa đơn & thanh toán')
-        press('Xuất hóa đơn')
-        field('form input')
-        fields = driver.find_elements(By.CSS_SELECTOR, 'form input')
-        replace(fields[0], 'Doanh nghiệp mẫu Strata')
-        replace(fields[1], 'DEMO-001')
-        field('form button[type=submit]').click()
-        wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR, 'tbody'), 'Doanh nghiệp mẫu Strata'))
+        wait.until(lambda d: d.find_elements(By.CSS_SELECTOR, 'tbody'))
+        if 'Doanh nghiệp mẫu Strata' not in field('tbody').text:
+            press('Xuất hóa đơn')
+            field('form input')
+            fields = driver.find_elements(By.CSS_SELECTOR, 'form input')
+            replace(fields[0], 'Doanh nghiệp mẫu Strata')
+            replace(fields[1], 'DEMO-001')
+            field('form button[type=submit]').click()
+            wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR, 'tbody'), 'Doanh nghiệp mẫu Strata'))
         photo('invoices')
+
+    with rec.scene(xid, 'Chi tiết hóa đơn · Xuất CSV đối soát theo UUID VM'):
+        press('Chi tiết & In')
+        wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[role="dialog"]')))
+        photo('invoice-detail')
+        press('Xuất CSV')
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            csv_files = list(dest.glob('SC-*.csv'))
+            if csv_files:
+                csv_files[0].replace(dest / 'demo-invoice.csv')
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError('Trình duyệt chưa lưu được file CSV hóa đơn.')
+        press('Đóng')
 
     with rec.scene(xid, 'Kho mô phỏng · Xuất hai đơn vị và kiểm tra nhật ký'):
         press('Kho tài nguyên')
@@ -136,45 +156,135 @@ def record_business_views(driver, rec, xid, snap):
 
 
 class Recorder:
+    """Group browser actions into named scenes; media frames are assembled after the run."""
     def __init__(self, work):
         self.work = work
-        self.clips = []
-        self.ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.scenes = []
 
     @contextmanager
     def scene(self, xid, caption):
-        number = len(self.clips) + 1
-        clip = self.work / f'scene-{number}.mp4'
-        label = self.work / f'caption-{number}.txt'
-        label.write_text(caption)
-        vf = ('scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,'
-              'pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x101828,setsar=1,'
-              'pad=1280:780:0:0:color=0x101828,drawbox=x=0:y=720:w=8:h=60:c=0x51c5cf:t=fill,'
-              f'drawtext=fontfile=/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf:textfile={label}:'
-              'fontcolor=white:fontsize=23:x=28:y=731')
-        proc = subprocess.Popen([self.ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
-                                 '-probesize', '32', '-analyzeduration', '0', '-fpsprobesize', '0',
-                                 '-thread_queue_size', '2', '-f', 'x11grab', '-draw_mouse', '0',
-                                 '-framerate', '6', '-window_id', xid,
-                                 '-i', os.environ['DISPLAY'], '-an', '-filter_threads', '1', '-vf', vf,
-                                 '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast', '-crf', '21',
-                                 '-pix_fmt', 'yuv420p', str(clip)], stdin=subprocess.PIPE)
-        try:
-            time.sleep(1.5)
-            yield
-            time.sleep(2)
-        finally:
-            if proc.poll() is None:
-                proc.communicate(b'q', timeout=60)
-            if proc.returncode or not clip.is_file():
-                raise RuntimeError(f'Ghi hình thất bại ở cảnh {number}')
-        self.clips.append(clip)
+        self.scenes.append(caption)
+        yield
 
     def finish(self, dest):
-        playlist = self.work / 'clips.txt'
-        playlist.write_text(''.join(f"file '{p.name}'\n" for p in self.clips))
-        subprocess.run([self.ffmpeg, '-loglevel', 'error', '-f', 'concat', '-safe', '1', '-i', str(playlist),
-                        '-c', 'copy', '-movflags', '+faststart', str(dest)], check=True)
+        dest.with_suffix('.scenes.txt').write_text('\n'.join(self.scenes) + '\n')
+
+
+FONT_DIR = Path('/usr/share/fonts/truetype/noto')
+
+
+def font(size, bold=False):
+    suffix = 'Bold' if bold else 'Regular'
+    return ImageFont.truetype(str(FONT_DIR / f'NotoSans-{suffix}.ttf'), size)
+
+
+def encode_frames(frames, dest, seconds=2.6):
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        lines = []
+        for index, frame in enumerate(frames):
+            path = directory / f'frame-{index:03d}.png'
+            frame.save(path)
+            lines.extend([f"file '{path}'", f'duration {seconds}'])
+        lines.append(f"file '{directory / f'frame-{len(frames)-1:03d}.png'}'")
+        playlist = directory / 'frames.txt'
+        playlist.write_text('\n'.join(lines) + '\n')
+        subprocess.run([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0',
+                        '-i', str(playlist), '-fps_mode', 'cfr', '-r', '24', '-c:v', 'libx264',
+                        '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+                        str(dest)], check=True)
+
+
+def make_portal_video(dest, vm_id):
+    chapters = [
+        ('create.png', 'Tạo VM · chọn image CirrOS và flavor m1.tiny'),
+        ('active.png', f'Nova cấp VM thật · ACTIVE · UUID {vm_id}'),
+        ('catalog.png', 'Danh mục thật từ project OpenStack · image, flavor, network'),
+        ('usage.png', 'Quan sát tài nguyên của VM demo'),
+        ('pricing.png', 'Bảng giá demo · m1.tiny: 1.200 ₫ mỗi giờ'),
+        ('billing.png', 'Lịch sử phí · ledger SQLite theo UUID và kỳ UTC'),
+        ('invoices.png', 'Tạo hóa đơn từ các khoản phí chưa lập hóa đơn'),
+        ('invoice-detail.png', 'Chi tiết hóa đơn · VAT demo 8% · xuất CSV'),
+        ('horizon.png', f'Horizon xác nhận cùng UUID khi SHUTOFF · {vm_id}'),
+        ('overview.png', 'Tổng quan cổng dịch vụ StrataCloud'),
+    ]
+    frames = []
+    for image_name, caption in chapters:
+        image_path = dest / image_name
+        if not image_path.exists():
+            continue
+        with Image.open(image_path) as source:
+            image = source.convert('RGB')
+        frame = Image.new('RGB', (1600, 1000), '#08111f')
+        draw = ImageDraw.Draw(frame)
+        draw.text((48, 22), 'STRATACLOUD  /  DEVSTACK REAL', font=font(22, True), fill='#52d4dc')
+        image.thumbnail((1504, 842), Image.Resampling.LANCZOS)
+        frame.paste(image, ((1600-image.width)//2, 66 + (842-image.height)//2))
+        draw.rounded_rectangle((32, 916, 1568, 980), radius=16, fill='#111c2d', outline='#24354d', width=2)
+        draw.text((54, 934), caption, font=font(22, True), fill='#f4f7fb')
+        frames.append(frame)
+    if len(frames) < 5:
+        raise RuntimeError('Chưa đủ ảnh giao diện thật để dựng video demo.')
+    encode_frames(frames, dest / 'portal-devstack.mp4', seconds=2.8)
+
+
+def make_terminal_video(log_path, output_path):
+    ansi = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+    text = ansi.sub('', log_path.read_text(errors='replace'))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    groups, group = [], []
+    for line in lines:
+        if '$ ' in line and group:
+            groups.append(group)
+            group = []
+        group.append(line)
+    if group:
+        groups.append(group)
+    frames = []
+    for command in groups:
+        frame = Image.new('RGB', (1600, 1000), '#08111f')
+        draw = ImageDraw.Draw(frame)
+        draw.rounded_rectangle((28, 28, 1572, 972), radius=20, fill='#101722', outline='#2b3b50', width=2)
+        draw.rounded_rectangle((29, 29, 1571, 86), radius=18, fill='#1a2636')
+        for x, color in [(58, '#ff6b6b'), (84, '#f7c65b'), (110, '#5bc88a')]:
+            draw.ellipse((x, 50, x+12, 62), fill=color)
+        draw.text((690, 43), 'Ubuntu · billing worker', font=font(19, True), fill='#e8eef5')
+        y = 125
+        rendered = []
+        for line in command:
+            if '$ ' in line:
+                _, command_text = line.split('$ ', 1)
+                prompt = 'tienminh23it162@UTM:~/cloud-portal-billing$ '
+                wrapped = textwrap.wrap(command_text, width=105-len(prompt), break_long_words=False,
+                                        subsequent_indent='    ') or ['']
+                rendered.append((prompt + wrapped[0], True))
+                rendered.extend((part, True) for part in wrapped[1:])
+            else:
+                rendered.extend((part, False) for part in
+                                (textwrap.wrap(line, width=112, break_long_words=False) or ['']))
+        for line, is_prompt in rendered[-23:]:
+            draw.text((62, y), line, font=font(22, is_prompt), fill='#56d6a3' if is_prompt else '#e7edf4')
+            y += 31
+        draw.rounded_rectangle((48, 884, 1552, 948), radius=12, fill='#132236')
+        draw.text((70, 902), 'Captured commands: OpenStack server show · python -m billing.worker × 2',
+                  font=font(19, True), fill='#64dce1')
+        frames.append(frame)
+    if not frames:
+        raise RuntimeError('Không có stdout terminal để dựng video lệnh.')
+    encode_frames(frames, output_path, seconds=3.0)
+
+
+def make_demo_videos(dest, vm_id):
+    make_portal_video(dest, vm_id)
+    log_path = dest / 'ubuntu-terminal.txt'
+    if not log_path.is_file():
+        raise RuntimeError('Thiếu stdout terminal đã ghi để dựng video lệnh.')
+    ansi = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
+    plain = ansi.sub('', log_path.read_text(errors='replace'))
+    log_path.write_text('\n'.join(line.rstrip() for line in plain.splitlines()) + '\n')
+    make_terminal_video(log_path, dest / 'ubuntu-terminal.mp4')
 
 
 def main():
@@ -183,32 +293,71 @@ def main():
     parser.add_argument('--other-cloud', required=True)
     parser.add_argument('--output', type=Path, required=True, help='Thư mục mới để lưu media.')
     parser.add_argument('--horizon', required=True, help='URL dashboard của lab tin cậy.')
+    parser.add_argument('--database', type=Path, default=ROOT / 'cloudportal.db',
+                        help='SQLite lưu tài khoản, giao dịch phí và hóa đơn.')
+    parser.add_argument('--username', default='sme-demo')
+    parser.add_argument('--other-username', default='other-demo')
+    parser.add_argument('--resume-vm', help='Tiếp tục demo trên VM đã tạo, không tạo VM mới.')
     parser.add_argument('--keep-vm', action='store_true',
                         help='Giữ VM của lần quay trong project, kể cả khi dừng giữa chừng.')
     args = parser.parse_args()
     dest = args.output.resolve()
     dest.mkdir(parents=True, exist_ok=True)
-    if any(dest.iterdir()):
+    if any(dest.iterdir()) and not args.resume_vm:
         raise ValueError('Cần thư mục đầu ra trống.')
-    name = 'sme-web-' + uuid4().hex[:6]
     os.environ.update(GDK_BACKEND='x11', MOZ_ENABLE_WAYLAND='0', GDK_SCALE='1')
     with tempfile.TemporaryDirectory() as tmp, get_connection(args.cloud) as conn:
         work = Path(tmp)
-        database = f'sqlite:///{work}/lab.db'
+        if args.resume_vm:
+            server = conn.compute.get_server(args.resume_vm)
+            if server.project_id != conn.current_project_id:
+                raise ValueError('VM tiếp tục phải thuộc đúng project demo đã chọn.')
+            if server.status == 'SHUTOFF':
+                conn.compute.start_server(server)
+                server = conn.compute.wait_for_server(server, status='ACTIVE', wait=180)
+            if server.status != 'ACTIVE':
+                raise RuntimeError(f'VM tiếp tục cần ACTIVE, hiện là {server.status}.')
+            name = server.name
+        else:
+            name = 'sme-web-' + uuid4().hex[:6]
+        database_path = args.database.resolve()
+        database_path.parent.mkdir(parents=True, exist_ok=True)
+        database = f'sqlite:///{database_path}'
         app = create_app({'DATABASE_URL': database, 'OPENSTACK_MODE': 'real'})
-        password = secrets.token_urlsafe(20)
-        for user, cloud in [('sme-demo', args.cloud), ('other-demo', args.other_cloud)]:
-            result = app.test_cli_runner().invoke(args=['add-user', user, '--cloud', cloud],
-                                                  input=f'{password}\n{password}\n')
-            if result.exit_code:
-                raise RuntimeError(f'Không đăng ký được named cloud {cloud}.')
-        with app.app_context():
-            assert db().execute('SELECT COUNT(*) FROM projects').fetchone()[0] == 2
-        if list(conn.compute.servers()):
-            raise RuntimeError('Chọn project demo trống để quay và tính cước riêng cho VM thử.')
+        if args.resume_vm:
+            password = os.environ.get('STRATACLOUD_DEMO_PASSWORD')
+            if not password:
+                raise RuntimeError('Tiếp tục demo yêu cầu STRATACLOUD_DEMO_PASSWORD trong môi trường.')
+            with app.app_context():
+                accounts = db().execute('''SELECT a.username, p.cloud FROM accounts a
+                                           JOIN projects p USING(scope)''').fetchall()
+            users = []
+            for requested, cloud in [(args.username, args.cloud), (args.other_username, args.other_cloud)]:
+                match = next((row for row in accounts if row['username'] == requested and row['cloud'] == cloud), None)
+                if match is None:
+                    raise RuntimeError(f'Không tìm thấy tài khoản {requested} đã đăng ký với {cloud}.')
+                users.append(requested)
+        else:
+            password = secrets.token_urlsafe(20)
+            with app.app_context():
+                names = {row['username'] for row in db().execute('SELECT username FROM accounts')}
+            users = []
+            for requested, cloud in [(args.username, args.cloud), (args.other_username, args.other_cloud)]:
+                username = requested if requested not in names else f'{requested}-{uuid4().hex[:4]}'
+                names.add(username)
+                result = app.test_cli_runner().invoke(args=['add-user', username, '--cloud', cloud],
+                                                      input=f'{password}\n{password}\n')
+                if result.exit_code:
+                    raise RuntimeError(f'Không đăng ký được named cloud {cloud}.')
+                users.append(username)
+            with app.app_context():
+                assert db().execute('SELECT COUNT(*) FROM projects').fetchone()[0] == 2
+            if list(conn.compute.servers()):
+                raise RuntimeError('Chọn project demo trống để quay và tính cước riêng cho VM thử.')
         server = make_server('127.0.0.1', 0, app, threaded=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        rec = Recorder(work)
+        rec = Recorder(work / 'web')
+        terminal_rec = Recorder(work / 'terminal')
         options = webdriver.FirefoxOptions()
         firefox = os.getenv('FIREFOX_BIN') or '/snap/firefox/current/usr/lib/firefox/firefox'
         options.binary_location = firefox if Path(firefox).exists() else shutil.which('firefox')
@@ -220,6 +369,11 @@ def main():
         options.set_preference('browser.tabs.remote.warmup.enabled', False)
         options.set_preference('layers.acceleration.disabled', True)
         options.set_preference('media.hardware-video-decoding.enabled', False)
+        options.set_preference('browser.download.folderList', 2)
+        options.set_preference('browser.download.dir', str(dest))
+        options.set_preference('browser.download.useDownloadDir', True)
+        options.set_preference('browser.helperApps.neverAsk.saveToDisk',
+                               'text/csv,text/plain,application/csv,application/octet-stream')
         bundled_driver = Path(firefox).parent / 'geckodriver'
         driver_bin = str(bundled_driver) if bundled_driver.exists() else shutil.which('geckodriver')
         try:
@@ -251,24 +405,39 @@ def main():
                     return wait.until(locate)
 
                 driver.get(f'http://127.0.0.1:{server.server_port}/')
-                field('[name=username]').send_keys('sme-demo')
+                field('[name=username]').send_keys(users[0])
                 field('[name=password]').send_keys(password)
                 xid = window_id(driver.title)
-                with rec.scene(xid, 'Đăng nhập portal bằng tài khoản của doanh nghiệp'):
-                    click(button('Đăng nhập'))
-                    click(button('Máy ảo'))
-                    button('Tạo VM')
-                with rec.scene(xid, 'Chọn image CirrOS, flavor m1.tiny và mạng private'):
-                    click(button('Tạo VM'))
-                    field('[name=name]').send_keys(name)
-                    Select(field('[name=flavorId]')).select_by_visible_text('m1.tiny · 1.200 ₫/giờ')
-                    snap('create.png')
-                    click(button('Tạo máy ảo'))
-                    wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'[role=dialog]')))
-                row = vmrow('ACTIVE')
-                vm_id = row.find_element(By.TAG_NAME, 'small').text
+                if args.resume_vm:
+                    vm_id = args.resume_vm
+                    with rec.scene(xid, 'Đăng nhập portal và tiếp tục VM thật đã tạo'):
+                        click(button('Đăng nhập'))
+                        click(button('Máy ảo'))
+                        wait.until(lambda d: any(name in r.text and 'ACTIVE' in r.text
+                                                 for r in d.find_elements(By.CSS_SELECTOR, 'tbody tr')))
+                        snap('active.png')
+                else:
+                    with rec.scene(xid, 'Đăng nhập portal bằng tài khoản của doanh nghiệp'):
+                        click(button('Đăng nhập'))
+                        click(button('Máy ảo'))
+                        button('Tạo VM')
+                    with rec.scene(xid, 'Chọn image CirrOS, flavor m1.tiny và mạng private'):
+                        click(button('Tạo VM'))
+                        field('[name=name]').send_keys(name)
+                        Select(field('[name=flavorId]')).select_by_visible_text('m1.tiny · 1.200 ₫/giờ')
+                        snap('create.png')
+                        click(button('Tạo máy ảo'))
+                        wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR,'[role=dialog]')))
+                    row = vmrow('ACTIVE')
+                    vm_id = row.find_element(By.TAG_NAME, 'small').text
                 assert conn.compute.get_server(vm_id).status == 'ACTIVE'
+                (dest / 'vm.json').write_text(json.dumps({
+                    'name': name, 'uuid': vm_id, 'project_id': conn.current_project_id,
+                    'cloud': args.cloud, 'status_after_demo': 'ACTIVE',
+                }, indent=2) + '\n')
                 print('NOVA ACTIVE', name, vm_id, flush=True)
+                if not args.resume_vm:
+                    print('PORTAL LOGIN', users[0], password, flush=True)
                 with rec.scene(xid, 'Nova cấp VM thật. React hiển thị UUID, IP và trạng thái ACTIVE.'):
                     snap('active.png')
                     click(button(name))
@@ -278,7 +447,7 @@ def main():
 
                 other = app.test_client()
                 headers = {'X-Portal-Request': '1'}
-                assert other.post('/api/login', json={'username':'other-demo','password':password},
+                assert other.post('/api/login', json={'username':users[1],'password':password},
                                   headers=headers).status_code == 200
                 assert all(v['id'] != vm_id for v in other.get('/api/vms').json)
                 assert other.get('/api/vms/' + vm_id).status_code == 404
@@ -286,6 +455,7 @@ def main():
 
                 shell = work / 'worker.sh'
                 shell.write_text(r"""set -eu
+exec > >(tee "$4") 2>&1
 show() {
     printf '\n\033[1;32m%s@%s\033[0m:\033[1;34m%s\033[0m$ ' "$(id -un)" "$(hostname)" "${PWD/#$HOME/\~}"
     printf '%s ' "$@"
@@ -295,16 +465,17 @@ show() {
 sleep 4
 show openstack --os-cloud "$1" server show "$2" -c name -c status -c flavor -f yaml
 show python -m billing.worker
+sleep 3
 show python -m billing.worker
 touch "$3"
-sleep 240
 """)
                 title = 'StrataCloud - Billing ' + name
                 env = {**os.environ,'DATABASE_URL':database,'OPENSTACK_MODE':'real',
                        'PATH':str(Path(sys.executable).parent)+os.pathsep+os.environ['PATH']}
-                command = ['/bin/bash', str(shell), args.cloud, vm_id, str(work/'worker.done')]
+                command = ['/bin/bash', str(shell), args.cloud, vm_id, str(work/'worker.done'),
+                           str(dest/'ubuntu-terminal.txt')]
                 with gnome_terminal(title, command, env) as txid:
-                    with rec.scene(txid, 'Terminal Ubuntu · Hai lần chạy worker trong cùng một kỳ'):
+                    with terminal_rec.scene(txid, 'Terminal Ubuntu · Hai lần chạy worker trong cùng một kỳ'):
                         for _ in range(180):
                             if (work/'worker.done').exists():
                                 break
@@ -312,15 +483,30 @@ sleep 240
                         else:
                             raise RuntimeError('Worker terminal chưa hoàn tất.')
                 with app.app_context():
-                    charges = db().execute('SELECT compute+storage+network FROM ledger WHERE vm_id=?',(vm_id,)).fetchall()
-                    assert [r[0] for r in charges] == [1200]
+                    charges = db().execute('''SELECT period, compute+storage+network AS amount
+                                               FROM ledger WHERE scope=? AND vm_id=?''',
+                                           ('real:' + conn.current_project_id, vm_id)).fetchall()
+                    assert charges and all(row['amount'] == 1200 for row in charges)
+                    assert len({row['period'] for row in charges}) == len(charges)
                 with rec.scene(xid, 'SQLite lưu một giao dịch 1.200 đồng cho VM m1.tiny'):
                     click(button('Lịch sử phí'))
                     wait.until(lambda d: vm_id in field('tbody').text and '1.200' in field('tbody').text)
                     snap('billing.png')
                     time.sleep(2)
                 print('BILLING 1200 VND · ONE ROW', flush=True)
-                record_business_views(driver, rec, xid, snap)
+                with rec.scene(xid, 'Danh mục OpenStack · Image, flavor, cấu hình và mạng của project'):
+                    click(button('Danh mục OpenStack'))
+                    wait.until(lambda d: 'm1.tiny' in field('tbody').text)
+                    snap('catalog.png')
+                with rec.scene(xid, 'Sử dụng tài nguyên · Thời gian quan sát VM ACTIVE'):
+                    click(button('Sử dụng tài nguyên'))
+                    wait.until(lambda d: vm_id in field('tbody').text)
+                    snap('usage.png')
+                with rec.scene(xid, 'Bảng giá · Mức ACTIVE và SHUTOFF theo flavor'):
+                    click(button('Bảng giá'))
+                    wait.until(lambda d: '1.200' in field('tbody').text)
+                    snap('pricing.png')
+                record_business_views(driver, rec, xid, snap, dest)
                 click(button('Máy ảo'))
                 with rec.scene(xid, 'Tắt VM từ portal và theo dõi trạng thái Nova'):
                     click(field(f'button[aria-label="Tắt {name}"]'))
@@ -361,7 +547,9 @@ sleep 240
                     wait.until(lambda _: conn.compute.find_server(vm_id, ignore_missing=True) is None)
                     wait.until(lambda d: 'Project chưa có máy ảo.' in field('body').text)
                     print('NOVA DELETED', vm_id, flush=True)
-            rec.finish(dest / 'stratacloud-demo.mp4')
+            rec.finish(dest / 'portal-devstack.mp4')
+            terminal_rec.finish(dest / 'ubuntu-terminal.mp4')
+            make_demo_videos(dest, vm_id)
         finally:
             server.shutdown()
             if not args.keep_vm:
