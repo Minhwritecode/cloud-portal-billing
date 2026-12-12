@@ -2,11 +2,15 @@
 set -euo pipefail
 
 echo "== Host checks for DevStack VM =="
-printf 'OS: '; . /etc/os-release; printf '%s %s\n' "${PRETTY_NAME:-unknown}" "${VERSION_ID:-unknown}"
+if [[ -r /etc/os-release ]]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+fi
+printf 'OS: %s %s\n' "${PRETTY_NAME:-unknown}" "${VERSION_ID:-unknown}"
 printf 'Kernel: '; uname -sr
 printf 'CPU cores: '; nproc
 printf 'Memory: '; free -h | awk '/^Mem:/ {print $2 " total, " $7 " available"}'
-printf 'Root disk: '; df -h / | awk 'NR==2 {print $2 " total, " $4 " available"}'
+printf 'Root disk: '; df -Ph / | awk 'NR==2 {print $2 " total, " $4 " available"}'
 printf 'Hostname: '; hostname
 echo
 echo "== Network =="

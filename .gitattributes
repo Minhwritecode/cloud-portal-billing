@@ -1,0 +1,25 @@
+* text=auto
+
+# Shell & Python scripts must always keep LF line endings for Linux/Ubuntu
+*.sh text eol=lf
+*.py text eol=lf
+
+# Web source & config files
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.example text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mp4 binary
+*.db binary

@@ -220,9 +220,12 @@ test('Smart inventory evaluation detects critical and low stock and computes reo
   assert.equal(evalCritical.recommendedReorderQty, 36);
 });
 
-test('CSV report formatter escapes commas and quotes cleanly', () => {
-  const csv = formatCsvReport(['Name', 'Amount'], [['VietTech, Ltd', 50000]]);
-  assert.equal(csv, 'Name,Amount\n"VietTech, Ltd",50000');
+test('CSV report formatter escapes commas, quotes, and formula injection cleanly', () => {
+  const csv = formatCsvReport(
+    ['Name', 'Amount', 'Formula'],
+    [['VietTech, Ltd', -50000, '=CMD()']],
+  );
+  assert.equal(csv, 'Name,Amount,Formula\n"VietTech, Ltd",-50000,\'=CMD()');
 });
 
 test('Budget guardrail detects warning/breach and targets only dev/staging ACTIVE VMs', () => {

@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
 # Run inside the terminal opened by record_terminal.py.
 set -euo pipefail
+
+if [[ $# -lt 4 ]]; then
+    echo "Usage: $0 <work_dir> <cloud> <vm_name> <repo_dir> [log_file]" >&2
+    exit 1
+fi
+: "${DEMO_IMAGE:?ERROR: DEMO_IMAGE environment variable must be set}"
+
 work=$1
 cloud=$2
 vm_name=$3
 repo=$4
+log_file=${5:-}
+
+if [[ -n "$log_file" ]]; then
+    exec > >(tee "$log_file") 2>&1
+fi
+
 export PATH="$repo/.venv/bin:$PATH" OPENSTACK_MODE=real OPENSTACK_CLOUD="$cloud"
 export DATABASE_URL="sqlite:///$work/billing.db"
 cd "$HOME"
@@ -51,7 +64,7 @@ done_chapter 2
 chapter 3
 run python -m billing.worker
 run python -m billing.worker
-run python -c 'import os, sqlite3; db = sqlite3.connect(os.environ["DATABASE_URL"][10:]); print(db.execute("SELECT name, status, compute, storage, network FROM ledger").fetchall())'
+run python -c 'import os, sqlite3; db = sqlite3.connect(os.environ["DATABASE_URL"].removeprefix("sqlite:///")); print(db.execute("SELECT name, status, compute, storage, network FROM ledger").fetchall())'
 done_chapter 3
 
 chapter 4

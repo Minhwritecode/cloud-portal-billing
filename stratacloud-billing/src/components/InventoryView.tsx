@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { PackagePlus, ArrowUpCircle, ArrowDownCircle, AlertTriangle, CheckCircle2, Search } from 'lucide-react';
 import { evaluateInventoryHealth } from '../lib/billingEngine';
 import { formatMoney, formatShortDate } from '../lib/format';
 import type { Locale } from '../lib/i18n';
 import { translations } from '../lib/i18n';
+import { api } from '../lib/portal';
 import type { DashboardSnapshot, InventoryCategory } from '../lib/types';
 
 interface InventoryViewProps {
@@ -40,6 +41,16 @@ export function InventoryView({
   const [unitCostVnd, setUnitCostVnd] = useState(1_200_000);
   const [linkedResource, setLinkedResource] = useState('nova:compute-rack-01');
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAddModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showAddModal, setShowAddModal]);
 
   const filtered = data.inventory.filter((item) => {
     if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
@@ -67,16 +78,15 @@ export function InventoryView({
   async function handleRestock(id: string, qty: number) {
     if (qty <= 0) return;
     setBusyId(id);
+    setActionError(null);
     try {
-      await fetch(`/api/inventory/${id}/restock`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          quantity: qty,
-          reason: 'Smart reorder threshold replenishment',
-        }),
+      await api(`/inventory/${id}/restock`, {
+        quantity: qty,
+        reason: 'Smart reorder threshold replenishment',
       });
       await onRefresh();
+    } catch (err) {
+      setActionError(String(err));
     } finally {
       setBusyId(null);
     }
@@ -84,16 +94,15 @@ export function InventoryView({
 
   async function handleConsume(id: string, qty: number) {
     setBusyId(id);
+    setActionError(null);
     try {
-      await fetch(`/api/inventory/${id}/consume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          quantity: qty,
-          reason: 'Manual branch allocation',
-        }),
+      await api(`/inventory/${id}/consume`, {
+        quantity: qty,
+        reason: 'Manual branch allocation',
       });
       await onRefresh();
+    } catch (err) {
+      setActionError(String(err));
     } finally {
       setBusyId(null);
     }
@@ -106,12 +115,10 @@ export function InventoryView({
       return;
     }
     setFormError(null);
-    const res = await fetch('/api/inventory', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sku,
-        name,
+    try {
+      await api('/inventory', {
+        sku: sku.trim(),
+        name: name.trim(),
         category,
         unit,
         currentStock,
@@ -119,17 +126,17 @@ export function InventoryView({
         minThreshold,
         maxCapacity,
         dailyBurnRate: 1,
-        unitCostVnd,
+        unitCostVnd: Math.trunc(unitCostVnd),
         supplier: 'AnPhat Direct Procurement',
         linkedOpenStackResource: linkedResource,
         autoReorderEnabled: true,
-      }),
-    });
-    if (res.ok) {
+      });
       setSku('');
       setName('');
       setShowAddModal(false);
       await onRefresh();
+    } catch (err) {
+      setFormError(String(err));
     }
   }
 
@@ -154,6 +161,12 @@ export function InventoryView({
           {translations[locale].topbar.addSku}
         </button>
       </div>
+
+      {actionError && (
+        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
+          {actionError}
+        </p>
+      )}
 
       {/* Health Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -291,7 +304,7 @@ export function InventoryView({
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          disabled={busyId === item.id || ev.availableStock <= 0}
+                          disabled={busyId === item.id || ev.availableStock <= 0 || item.currentStock < 2}
                           onClick={() => handleConsume(item.id, 2)}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                         >

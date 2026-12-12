@@ -46,7 +46,8 @@ def run_once(now=None):
                     continue
                 if amounts is not None:
                     result = db().execute(
-                        """INSERT INTO ledger VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """INSERT INTO ledger(scope, vm_id, period, name, flavor, status, compute, storage, network)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                            ON CONFLICT(scope, vm_id, period) DO NOTHING""",
                         (project['scope'], vm['id'], period, vm['name'], vm['flavor'], vm['status'], *amounts))
                     inserted += result.rowcount

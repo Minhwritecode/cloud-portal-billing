@@ -28,7 +28,9 @@ export default function App() {
   const [error, setError] = useState('');
   useEffect(() => {
     api<Session>('/session').then(setSession).catch(e => {
-      if (!(e instanceof ApiError && e.status === 401)) setError(String(e));
+      if (!(e instanceof ApiError && (e.status === 401 || e.status === 0 || e.status >= 500))) {
+        setError(String(e));
+      }
     }).finally(() => setChecking(false));
   }, []);
   if (checking) return <main className="sc-loading"><Brand/><p>Đang mở không gian làm việc…</p></main>;

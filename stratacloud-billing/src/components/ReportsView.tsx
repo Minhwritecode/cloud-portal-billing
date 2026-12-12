@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarClock, Download, Eye, Play, Plus } from 'lucide-react';
 import { formatMoney, formatShortDate } from '../lib/format';
 import type { Locale } from '../lib/i18n';
 import { translations } from '../lib/i18n';
+import { api } from '../lib/portal';
 import type { DashboardSnapshot, GeneratedReport, ReportFrequency, ReportType } from '../lib/types';
 
 interface ReportsViewProps {
@@ -33,24 +34,41 @@ export function ReportsView({
   const [frequency, setFrequency] = useState<ReportFrequency>('weekly');
   const [recipients, setRecipients] = useState('finance@anphat-sme.vn');
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showCreateModal && !previewReport) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (previewReport) setPreviewReport(null);
+        else setShowCreateModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreateModal, previewReport, setShowCreateModal]);
 
   async function handleRunNow(scheduleId: string) {
     setBusyScheduleId(scheduleId);
+    setActionError(null);
     try {
-      await fetch(`/api/reports/run/${scheduleId}`, { method: 'POST' });
+      await api(`/reports/run/${scheduleId}`, {});
       await onRefresh();
+    } catch (err) {
+      setActionError(String(err));
     } finally {
       setBusyScheduleId(null);
     }
   }
 
   async function handleToggle(scheduleId: string, enabled: boolean) {
-    await fetch(`/api/reports/schedules/${scheduleId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
-    });
-    await onRefresh();
+    setActionError(null);
+    try {
+      await api(`/reports/schedules/${scheduleId}`, { enabled }, 'PATCH');
+      await onRefresh();
+    } catch (err) {
+      setActionError(String(err));
+    }
   }
 
   async function handleCreateSchedule(e: FormEvent) {
@@ -60,20 +78,27 @@ export function ReportsView({
       return;
     }
     setFormError(null);
-    const res = await fetch('/api/reports/schedules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, type, frequency, format: 'csv', recipients }),
-    });
-    if (res.ok) {
+    try {
+      await api('/reports/schedules', {
+        name: name.trim(),
+        type,
+        frequency,
+        format: 'csv',
+        recipients: recipients.trim(),
+      });
       setName('');
       setShowCreateModal(false);
       await onRefresh();
+    } catch (err) {
+      setFormError(String(err));
     }
   }
 
   function downloadCsv(report: GeneratedReport) {
-    const blob = new Blob([report.csvContent], { type: 'text/csv;charset=utf-8;' });
+    const content = report.csvContent.startsWith('\uFEFF')
+      ? report.csvContent
+      : `\uFEFF${report.csvContent}`;
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -109,6 +134,12 @@ export function ReportsView({
           {translations[locale].topbar.newSchedule}
         </button>
       </div>
+
+      {actionError && (
+        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
+          {actionError}
+        </p>
+      )}
 
       {/* Scheduled Automation Rules */}
       <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">

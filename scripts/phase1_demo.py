@@ -43,7 +43,7 @@ def main() -> int:
         # The first API request forces authentication. If credentials or the
         # endpoint are wrong, openstacksdk raises here before the demo output.
         servers = list(conn.compute.servers())
-        images = list(conn.compute.images())
+        images = list(conn.image.images())
         flavors = list(conn.compute.flavors())
         networks = list(conn.network.networks())
     except Exception as exc:  # SDK exceptions vary by auth/network failure.

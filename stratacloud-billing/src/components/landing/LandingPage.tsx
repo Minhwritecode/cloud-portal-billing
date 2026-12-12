@@ -18,22 +18,25 @@ export function LandingPage({
 }) {
   const [canRegister, setCanRegister] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [accessError, setAccessError] = useState(initialError);
+  const [backendOffline, setBackendOffline] = useState(false);
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
     api<{ canRegister: boolean }>('/access')
       .then((result) => {
-        if (active) setCanRegister(result.canRegister);
+        if (active) {
+          setCanRegister(result.canRegister);
+          setBackendOffline(false);
+        }
       })
-      .catch((err) => {
-        if (active && !initialError) setAccessError(String(err));
+      .catch(() => {
+        if (active) setBackendOffline(true);
       });
     return () => {
       active = false;
     };
-  }, [initialError]);
+  }, []);
 
   function openPortal(mode: 'login' | 'register' = 'login') {
     setAuthMode(mode === 'register' && canRegister ? 'register' : 'login');
@@ -55,10 +58,11 @@ export function LandingPage({
           <TrustAndPricingSection />
           <BottomCtaAndAuth
             canRegister={canRegister}
+            backendOffline={backendOffline}
             authMode={authMode}
             onAuthModeChange={setAuthMode}
             onLogin={onLogin}
-            initialError={accessError}
+            initialError={initialError}
             usernameInputRef={usernameInputRef}
           />
         </main>

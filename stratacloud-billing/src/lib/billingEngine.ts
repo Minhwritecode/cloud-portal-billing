@@ -272,8 +272,11 @@ export function evaluateInventoryHealth(item: InventoryItem): InventoryEvaluatio
 
 export function formatCsvReport(headers: string[], rows: Array<Array<string | number>>): string {
   const escapeCell = (value: string | number): string => {
-    const str = String(value);
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    let str = String(value);
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
