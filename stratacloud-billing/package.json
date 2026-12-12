@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "packageManager": "npm@12.2.3",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,6 +14,7 @@
     "test": "tsx --test src/lib/billingEngine.test.ts"
   },
   "dependencies": {
+    "framer-motion": "^15.0.2",
     "lucide-react": "0.546.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
