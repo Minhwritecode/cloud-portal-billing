@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
-    --font-sans: "DM Sans", system-ui, sans-serif;
+    --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    --font-sans: "Inter", "DM Sans", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
@@ -38,18 +38,88 @@
 
 @layer components {
   .panel { @apply rounded-xl bg-white border border-slate-200; }
-  .primary, nav button { @apply inline-flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-sm; }
-  .primary, nav button[aria-pressed="true"] { @apply bg-blue-700 text-white; }
-  nav button[aria-pressed="false"] { @apply bg-white border border-slate-200; }
-  label { @apply block text-sm text-slate-700; }
-  input, select { @apply block mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 bg-white; }
+  .sc-shell .primary, .sc-access .primary, .sc-shell nav button { @apply inline-flex items-center gap-2 rounded-lg px-4 py-2 font-medium text-sm; }
+  .sc-shell .primary, .sc-access .primary, .sc-shell nav button[aria-pressed="true"] { @apply bg-blue-700 text-white; }
+  .sc-shell nav button[aria-pressed="false"] { @apply bg-white border border-slate-200; }
+  .sc-shell label, .sc-access label { @apply block text-sm text-slate-700; }
+  .sc-shell input, .sc-shell select, .sc-access input, .sc-access select { @apply block mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 bg-white; }
   button { @apply cursor-pointer; }
   button:disabled { @apply opacity-50 cursor-wait; }
-  table { @apply w-full text-left text-sm; }
-  th, td { @apply px-4 py-3 border-b border-slate-100; }
-  th { @apply bg-slate-50 font-medium text-slate-600; }
-  small { @apply block text-xs font-mono text-slate-500; }
-  [role="alert"] { @apply text-red-700; }
+  .sc-shell table { @apply w-full text-left text-sm; }
+  .sc-shell th, .sc-shell td { @apply px-4 py-3 border-b border-slate-100; }
+  .sc-shell th { @apply bg-slate-50 font-medium text-slate-600; }
+  .sc-shell small { @apply block text-xs font-mono text-slate-500; }
+  .sc-shell [role="alert"], .sc-access [role="alert"] { @apply text-red-700; }
+}
+
+/* Landing page ambient depth, subtle architectural grid & cursor spotlight cards */
+.sc-landing {
+  background-color: #050811;
+  color: #f8fafc;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.sc-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.sc-spotlight-card {
+  position: relative;
+  --spot-x: 50%;
+  --spot-y: 0%;
+  --spot-opacity: 0;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(9, 14, 26, 0.86) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 50px -24px rgba(0, 0, 0, 0.75);
+  transition: border-color 240ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.sc-spotlight-card:hover {
+  border-color: rgba(56, 189, 248, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 28px 60px -26px rgba(14, 165, 233, 0.22);
+}
+
+.sc-spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    360px circle at var(--spot-x) var(--spot-y),
+    rgba(56, 189, 248, 0.55),
+    rgba(99, 102, 241, 0.22) 38%,
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--spot-opacity);
+  transition: opacity 280ms ease;
+}
+
+.sc-spotlight-card::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--spot-x) var(--spot-y),
+    rgba(56, 189, 248, 0.11),
+    transparent 62%
+  );
+  opacity: var(--spot-opacity);
+  transition: opacity 280ms ease;
+}
+
+.sc-hairline-top {
+  background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.55) 50%, transparent 100%);
 }
 
 /* Workspace palette and navigation adapted from the team's Cloud Portal. */

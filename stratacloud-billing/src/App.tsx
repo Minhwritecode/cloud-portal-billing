@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, Layers3, BarChart3, Boxes, Calculator, CalendarClock, ChevronRight, FileText, Folder, LogOut, Menu, RefreshCw, Server, ShieldCheck, Tags, X } from 'lucide-react';
-import { AccessView, Brand } from './components/AccessView';
+import { Brand } from './components/AccessView';
+import { LandingPage } from './components/landing/LandingPage';
 import { CatalogView, PricingView, UsageView } from './components/ResourceViews';
 import { OpenStackView } from './components/OpenStackView';
 import { BillingView } from './components/BillingView';
@@ -31,7 +32,7 @@ export default function App() {
     }).finally(() => setChecking(false));
   }, []);
   if (checking) return <main className="sc-loading"><Brand/><p>Đang mở không gian làm việc…</p></main>;
-  if (!session) return <AccessView onLogin={setSession} initialError={error}/>;
+  if (!session) return <LandingPage onLogin={setSession} initialError={error}/>;
   return <Workspace key={session.username} session={session} signOut={() => { setError(''); setSession(null); }}/>;
 }
 
