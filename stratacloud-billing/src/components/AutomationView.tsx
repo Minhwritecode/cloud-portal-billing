@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,7 +16,8 @@ import {
 import { formatMoney, formatShortDate } from '../lib/format';
 import type { Locale } from '../lib/i18n';
 import { translations } from '../lib/i18n';
-import type { DashboardSnapshot, VmEnvironment } from '../lib/types';
+import { api } from '../lib/portal';
+import type { DashboardSnapshot, GuardrailEvent, VmEnvironment } from '../lib/types';
 
 interface AutomationViewProps {
   data: DashboardSnapshot;
@@ -39,6 +40,7 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
   );
   const [guardrailBusy, setGuardrailBusy] = useState(false);
   const [guardrailFeedback, setGuardrailFeedback] = useState<string | null>(null);
+  const [guardrailError, setGuardrailError] = useState<string | null>(null);
 
   // Schedule modal state
   const [showSchedModal, setShowSchedModal] = useState(false);
@@ -46,9 +48,36 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
   const [startTime, setStartTime] = useState('07:30');
   const [stopTime, setStopTime] = useState('20:00');
   const [daysOfWeek, setDaysOfWeek] = useState<'Mon–Fri' | 'Daily'>('Mon–Fri');
-  const [targetIds, setTargetIds] = useState<string[]>(['vm-erp-core', 'vm-pos-sync']);
+  const [targetIds, setTargetIds] = useState<string[]>(() =>
+    data.instances.slice(0, 2).map((vm) => vm.id),
+  );
   const [schedError, setSchedError] = useState<string | null>(null);
   const [execBusyId, setExecBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEnabled(data.budgetGuardrail.enabled);
+    setWarnPct(data.budgetGuardrail.warningThresholdPct);
+    setStopPct(data.budgetGuardrail.autoStopThresholdPct);
+    setNotifyEmails(data.budgetGuardrail.notifyEmails);
+    setTargetEnvs(data.budgetGuardrail.targetEnvironments);
+  }, [data.budgetGuardrail]);
+
+  useEffect(() => {
+    const validIds = new Set(data.instances.map((vm) => vm.id));
+    setTargetIds((prev) => {
+      const kept = prev.filter((id) => validIds.has(id));
+      return kept.length > 0 ? kept : data.instances.slice(0, 2).map((vm) => vm.id);
+    });
+  }, [data.instances]);
+
+  useEffect(() => {
+    if (!showSchedModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSchedModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showSchedModal]);
 
   const month = new Date().toISOString().slice(0, 7);
   const currentSpend = data.ledger.filter(entry => entry.cycleWindow.startsWith(month))
@@ -78,22 +107,25 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
     e.preventDefault();
     setGuardrailBusy(true);
     setGuardrailFeedback(null);
+    setGuardrailError(null);
     try {
-      await fetch('/api/automation/guardrail', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await api(
+        '/automation/guardrail',
+        {
           enabled,
           warningThresholdPct: Number(warnPct),
           autoStopThresholdPct: Number(stopPct),
           notifyEmails,
           targetEnvironments: targetEnvs,
-        }),
-      });
+        },
+        'PATCH',
+      );
       await onRefresh();
       setGuardrailFeedback(
-        locale === 'vi' ? 'Đã lưu cấu hình bảo vệ ngân sách.' : 'Guardrail policy saved.'
+        locale === 'vi' ? 'Đã lưu cấu hình bảo vệ ngân sách.' : 'Guardrail policy saved.',
       );
+    } catch (err) {
+      setGuardrailError(String(err));
     } finally {
       setGuardrailBusy(false);
     }
@@ -102,46 +134,49 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
   async function handleEvaluateGuardrail(forceBreachTest: boolean) {
     setGuardrailBusy(true);
     setGuardrailFeedback(null);
+    setGuardrailError(null);
     try {
-      const res = await fetch('/api/automation/guardrail/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceBreachTest }),
-      });
-      const result = await res.json();
+      const result = await api<{
+        status?: string;
+        evaluation?: { spendPct?: number };
+        event?: GuardrailEvent | null;
+      }>('/automation/guardrail/evaluate', { forceBreachTest });
       await onRefresh();
-      if (result.event) {
+      if (result?.event?.message) {
         setGuardrailFeedback(result.event.message);
       } else {
+        const pct = result?.evaluation?.spendPct ?? liveEval.spendPct;
         setGuardrailFeedback(
           locale === 'vi'
-            ? `Chi tiêu hiện tại (${result.evaluation.spendPct}%) đang nằm trong ngưỡng an toàn.`
-            : `Current spend (${result.evaluation.spendPct}%) is within nominal budget.`
+            ? `Chi tiêu hiện tại (${pct}%) đang nằm trong ngưỡng an toàn.`
+            : `Current spend (${pct}%) is within nominal budget.`,
         );
       }
+    } catch (err) {
+      setGuardrailError(String(err));
     } finally {
       setGuardrailBusy(false);
     }
   }
 
   async function handleToggleSchedule(id: string, nextEnabled: boolean) {
-    await fetch(`/api/automation/schedules/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: nextEnabled }),
-    });
-    await onRefresh();
+    setGuardrailError(null);
+    try {
+      await api(`/automation/schedules/${id}`, { enabled: nextEnabled }, 'PATCH');
+      await onRefresh();
+    } catch (err) {
+      setGuardrailError(String(err));
+    }
   }
 
   async function handleExecuteSchedule(id: string, action: 'start' | 'stop') {
     setExecBusyId(`${id}:${action}`);
+    setGuardrailError(null);
     try {
-      await fetch(`/api/automation/schedules/${id}/execute`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
+      await api(`/automation/schedules/${id}/execute`, { action });
       await onRefresh();
+    } catch (err) {
+      setGuardrailError(String(err));
     } finally {
       setExecBusyId(null);
     }
@@ -155,26 +190,24 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
     }
     if (targetIds.length === 0) {
       setSchedError(
-        locale === 'vi' ? 'Chọn ít nhất một máy chủ OpenStack.' : 'Select at least one VM.'
+        locale === 'vi' ? 'Chọn ít nhất một máy chủ OpenStack.' : 'Select at least one VM.',
       );
       return;
     }
     setSchedError(null);
-    const res = await fetch('/api/automation/schedules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await api('/automation/schedules', {
         name: schedName.trim(),
         startTime,
         stopTime,
         daysOfWeek,
         targetInstanceIds: targetIds,
-      }),
-    });
-    if (res.ok) {
+      });
       setSchedName('');
       setShowSchedModal(false);
       await onRefresh();
+    } catch (err) {
+      setSchedError(String(err));
     }
   }
 
@@ -354,6 +387,12 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
               {t.guardrailEnabled}
             </label>
           </div>
+
+          {guardrailError && (
+            <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+              {guardrailError}
+            </p>
+          )}
 
           {guardrailFeedback && (
             <div
@@ -591,6 +630,13 @@ export function AutomationView({ data, locale, onRefresh }: AutomationViewProps)
                   {t.fieldTargets}
                 </div>
                 <div className="max-h-40 overflow-y-auto space-y-1.5 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
+                  {data.instances.length === 0 && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {locale === 'vi'
+                        ? 'Project chưa có máy ảo nào. Hãy tạo VM ở tab Máy ảo trước.'
+                        : 'No VMs found in this project yet.'}
+                    </p>
+                  )}
                   {data.instances.map((vm) => (
                     <label key={vm.id} className="flex items-center justify-between text-xs cursor-pointer">
                       <span className="inline-flex items-center gap-2 text-slate-800 dark:text-slate-200">

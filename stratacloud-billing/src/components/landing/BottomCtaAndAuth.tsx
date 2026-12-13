@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent, type RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, LockKeyhole, Shield, Sparkles } from 'lucide-react';
 import { api, type Session } from '../../lib/portal';
-import { Reveal } from './MotionPrimitives';
 
 export function BottomCtaAndAuth({
   canRegister,
+  backendOffline = false,
   authMode,
   onAuthModeChange,
   onLogin,
@@ -13,6 +13,7 @@ export function BottomCtaAndAuth({
   usernameInputRef,
 }: {
   canRegister: boolean;
+  backendOffline?: boolean;
   authMode: 'login' | 'register';
   onAuthModeChange: (mode: 'login' | 'register') => void;
   onLogin: (session: Session) => void;
@@ -52,19 +53,20 @@ export function BottomCtaAndAuth({
       />
 
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <Reveal>
-          <div className="relative overflow-hidden rounded-3xl border border-white/[0.1] bg-gradient-to-br from-[#0c1529]/95 via-[#080f1f]/95 to-[#060a14]/95 p-6 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)] sm:p-10 lg:p-14">
-            <div className="sc-hairline-top absolute inset-x-0 top-0 h-px" />
+        <div className="relative overflow-hidden rounded-3xl border border-white/[0.1] bg-gradient-to-br from-[#0c1529]/95 via-[#080f1f]/95 to-[#060a14]/95 p-6 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.08)] sm:p-10 lg:p-14">
+          <div className="sc-hairline-top absolute inset-x-0 top-0 h-px" />
 
-            <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              {/* Left Conversion Copy */}
-              <div className="lg:col-span-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs font-medium text-cyan-300">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {canRegister
+          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Left Conversion Copy */}
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs font-medium text-cyan-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                {backendOffline
+                  ? 'Bản xem trước giao diện · Khởi chạy Flask cổng 8000 để đăng nhập'
+                  : canRegister
                     ? 'Chế độ Mock Lab · Tự tạo project dùng thử ngay'
                     : 'Chế độ OpenStack Real · Xác thực theo Project Keystone'}
-                </div>
+              </div>
 
                 <h2 className="mt-5 font-display text-3xl font-bold tracking-[-0.035em] text-white sm:text-4xl lg:text-[2.6rem] lg:leading-[1.12]">
                   Sẵn sàng làm chủ hạ tầng và{' '}
@@ -191,7 +193,6 @@ export function BottomCtaAndAuth({
               </div>
             </div>
           </div>
-        </Reveal>
       </div>
     </section>
   );

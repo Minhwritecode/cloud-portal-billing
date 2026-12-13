@@ -1,12 +1,14 @@
 """Run a project-scoped DevStack demo and assemble a portal/terminal walkthrough."""
 import argparse
 from contextlib import contextmanager
+import getpass
 import json
 import os
 from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -46,12 +48,29 @@ def window_id(title):
     raise RuntimeError(f'Không tìm thấy cửa sổ X11: {title}')
 
 
+def _resolve_gnome_terminal_bins():
+    server_candidates = [
+        '/usr/libexec/gnome-terminal-server',
+        '/usr/lib/gnome-terminal/gnome-terminal-server',
+    ]
+    server_bin = next((p for p in server_candidates if Path(p).is_file()), None)
+    if not server_bin:
+        raise RuntimeError('Không tìm thấy gnome-terminal-server trên hệ thống Linux.')
+    client_bin = shutil.which('gnome-terminal.real') or shutil.which('gnome-terminal')
+    if not client_bin:
+        raise RuntimeError('Không tìm thấy gnome-terminal trên PATH.')
+    return server_bin, client_bin
+
+
 @contextmanager
 def gnome_terminal(title, command, env):
     """Run the requested demo commands in a dedicated GNOME Terminal window."""
+    display = env.get('DISPLAY')
+    if not display:
+        raise RuntimeError('Thiếu biến môi trường DISPLAY (cần phiên desktop X11 hoặc XWayland).')
+    server_bin, client_bin = _resolve_gnome_terminal_bins()
     app_id = 'org.gnome.Terminal.Strata' + uuid4().hex[:8]
-    server = subprocess.Popen(['/usr/libexec/gnome-terminal-server', '--app-id', app_id,
-                               '--display', env['DISPLAY']], env=env)
+    server = subprocess.Popen([server_bin, '--app-id', app_id, '--display', display], env=env)
     terminal = None
     try:
         for _ in range(75):
@@ -63,7 +82,7 @@ def gnome_terminal(title, command, env):
             time.sleep(.2)
         else:
             raise RuntimeError('GNOME Terminal chưa sẵn sàng trên desktop.')
-        terminal = subprocess.Popen(['gnome-terminal.real', '--app-id=' + app_id, '--display=' + env['DISPLAY'],
+        terminal = subprocess.Popen([client_bin, '--app-id=' + app_id, '--display=' + display,
                                      '--wait', '--window', '--hide-menubar', '--geometry=117x27',
                                      '--title=' + title, '--', *command], env=env, cwd=ROOT)
         yield window_id(title)
@@ -171,12 +190,35 @@ class Recorder:
         dest.with_suffix('.scenes.txt').write_text('\n'.join(self.scenes) + '\n')
 
 
-FONT_DIR = Path('/usr/share/fonts/truetype/noto')
+FONT_CANDIDATES = {
+    False: [
+        Path('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf'),
+        Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+        Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'),
+        Path('/usr/share/fonts/TTF/DejaVuSans.ttf'),
+    ],
+    True: [
+        Path('/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf'),
+        Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
+        Path('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'),
+        Path('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf'),
+    ],
+}
 
 
 def font(size, bold=False):
-    suffix = 'Bold' if bold else 'Regular'
-    return ImageFont.truetype(str(FONT_DIR / f'NotoSans-{suffix}.ttf'), size)
+    for candidate in FONT_CANDIDATES[bool(bold)]:
+        if candidate.is_file():
+            return ImageFont.truetype(str(candidate), size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _ffconcat_quote(path: Path) -> str:
+    escaped = str(path).replace("'", r"'\''")
+    return f"file '{escaped}'"
 
 
 def encode_frames(frames, dest, seconds=2.6):
@@ -187,8 +229,8 @@ def encode_frames(frames, dest, seconds=2.6):
         for index, frame in enumerate(frames):
             path = directory / f'frame-{index:03d}.png'
             frame.save(path)
-            lines.extend([f"file '{path}'", f'duration {seconds}'])
-        lines.append(f"file '{directory / f'frame-{len(frames)-1:03d}.png'}'")
+            lines.extend([_ffconcat_quote(path), f'duration {seconds}'])
+        lines.append(_ffconcat_quote(directory / f'frame-{len(frames)-1:03d}.png'))
         playlist = directory / 'frames.txt'
         playlist.write_text('\n'.join(lines) + '\n')
         subprocess.run([ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0',
@@ -253,11 +295,15 @@ def make_terminal_video(log_path, output_path):
         draw.text((690, 43), 'Ubuntu · billing worker', font=font(19, True), fill='#e8eef5')
         y = 125
         rendered = []
+        default_prompt = (
+            os.getenv('STRATACLOUD_PROMPT')
+            or f'{getpass.getuser()}@{socket.gethostname()}:~/cloud-portal-billing$ '
+        )
         for line in command:
             if '$ ' in line:
                 _, command_text = line.split('$ ', 1)
-                prompt = 'tienminh23it162@UTM:~/cloud-portal-billing$ '
-                wrapped = textwrap.wrap(command_text, width=105-len(prompt), break_long_words=False,
+                prompt = default_prompt
+                wrapped = textwrap.wrap(command_text, width=max(30, 105 - len(prompt)), break_long_words=False,
                                         subsequent_indent='    ') or ['']
                 rendered.append((prompt + wrapped[0], True))
                 rendered.extend((part, True) for part in wrapped[1:])
@@ -359,8 +405,11 @@ def main():
         rec = Recorder(work / 'web')
         terminal_rec = Recorder(work / 'terminal')
         options = webdriver.FirefoxOptions()
-        firefox = os.getenv('FIREFOX_BIN') or '/snap/firefox/current/usr/lib/firefox/firefox'
-        options.binary_location = firefox if Path(firefox).exists() else shutil.which('firefox')
+        firefox_hint = os.getenv('FIREFOX_BIN') or '/snap/firefox/current/usr/lib/firefox/firefox'
+        firefox_bin = firefox_hint if Path(firefox_hint).exists() else shutil.which('firefox')
+        if not firefox_bin:
+            raise RuntimeError('Không tìm thấy trình duyệt Firefox (cài firefox hoặc đặt FIREFOX_BIN).')
+        options.binary_location = firefox_bin
         options.set_preference('signon.rememberSignons', False)
         options.set_preference('layout.css.devPixelsPerPx', '1.0')
         options.set_preference('dom.ipc.processCount', 1)
@@ -374,8 +423,10 @@ def main():
         options.set_preference('browser.download.useDownloadDir', True)
         options.set_preference('browser.helperApps.neverAsk.saveToDisk',
                                'text/csv,text/plain,application/csv,application/octet-stream')
-        bundled_driver = Path(firefox).parent / 'geckodriver'
+        bundled_driver = Path(firefox_bin).parent / 'geckodriver'
         driver_bin = str(bundled_driver) if bundled_driver.exists() else shutil.which('geckodriver')
+        if not driver_bin:
+            raise RuntimeError('Không tìm thấy geckodriver trên PATH hoặc cùng thư mục Firefox.')
         try:
             with webdriver.Firefox(service=Service(driver_bin), options=options) as driver:
                 driver.set_window_size(1328, 912)

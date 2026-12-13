@@ -34,8 +34,10 @@ def invoice_unbilled(project, data, vat_rate):
                 items.append(dict(id=str(uuid4()), category=category, quantity=1, unitLabel='kỳ',
                                   unitPriceVnd=amount, amountVnd=amount,
                                   description=f"{row['name']} · {label} · {row['status']} · {row['period']} · {row['vm_id']}"))
-    db().executemany('INSERT INTO invoiced_charges VALUES (?, ?, ?, ?)',
-                     [(row['scope'], row['vm_id'], row['period'], invoice_id) for row in rows])
+    db().executemany(
+        'INSERT INTO invoiced_charges(scope, vm_id, period, invoice_id) VALUES (?, ?, ?, ?)',
+        [(row['scope'], row['vm_id'], row['period'], invoice_id) for row in rows],
+    )
     subtotal = sum(item['amountVnd'] for item in items)
     tax = int((subtotal * Decimal(str(vat_rate))).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     now = datetime.now(timezone.utc)

@@ -17,7 +17,8 @@ def observe(scope, vms, at):
         if elapsed > max_gap:
             elapsed = 0
         db().execute("""
-            INSERT INTO meter_samples VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO meter_samples(scope, vm_id, name, status, observed, active_seconds, shutoff_seconds)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(scope, vm_id) DO UPDATE SET
               name=excluded.name, status=excluded.status, observed=excluded.observed,
               active_seconds=active_seconds+excluded.active_seconds,

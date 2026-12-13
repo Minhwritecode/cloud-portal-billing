@@ -26,6 +26,13 @@ export function OpenStackView() {
     return () => { active = false; clearTimeout(timer); };
   }, [revision]);
 
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) setCreating(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [creating, busy]);
+
   async function openForm() {
     setError(''); setBusy(true);
     try { setCatalog(await api<Catalog>('/catalog')); setCreating(true); }
@@ -74,16 +81,21 @@ export function OpenStackView() {
       {!vms.length && !listError && <p className="p-5 text-slate-500">{loaded ? 'Project chưa có máy ảo.' : 'Đang tải máy ảo…'}</p>}
     </div>
     {detail && <div className="panel p-5"><button className="float-right" onClick={() => setDetail('')}>Đóng</button><pre className="overflow-auto">{detail}</pre></div>}
-    {creating && catalog && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
+    {creating && catalog && (() => {
+      const pricedFlavors = catalog.flavors.filter(f => f.hourlyRateVnd !== null);
+      const canSubmit = !busy && pricedFlavors.length > 0 && catalog.images.length > 0 && catalog.networks.length > 0;
+      return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
       <form role="dialog" aria-modal="true" aria-labelledby="create-vm-title" onSubmit={create} className="panel w-full max-w-lg p-6 space-y-4">
         <h2 id="create-vm-title" className="text-lg font-semibold">Tạo máy ảo</h2>
         <label>Tên máy ảo<input name="name" required maxLength={128} autoFocus/></label>
         <label>Image<select name="imageId" required>{catalog.images.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
-        <label>Flavor<select name="flavorId" required>{catalog.flavors.filter(f => f.hourlyRateVnd !== null).map(f => <option key={f.id} value={f.id}>{f.name} · {money(f.hourlyRateVnd!)}/giờ</option>)}</select></label>
+        <label>Flavor<select name="flavorId" required>{pricedFlavors.map(f => <option key={f.id} value={f.id}>{f.name} · {money(f.hourlyRateVnd!)}/giờ</option>)}</select></label>
         <label>Network<select name="networkId" required defaultValue={catalog.networks.find(n => n.name === 'private')?.id}>{catalog.networks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
+        {!pricedFlavors.length && <p role="alert">Project chưa có flavor nào được cấu hình đơn giá.</p>}
         {error && <p role="alert">{error}</p>}
         <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={() => setCreating(false)}>Hủy</button>
-          <button className="primary" disabled={busy}>{busy ? 'Đang gửi…' : 'Tạo máy ảo'}</button></div>
-      </form></div>}
+          <button className="primary" disabled={!canSubmit}>{busy ? 'Đang gửi…' : 'Tạo máy ảo'}</button></div>
+      </form></div>;
+    })()}
   </section>;
 }

@@ -80,3 +80,45 @@ def test_rate_changes_and_registration(portal):
     portal.config['OPENSTACK_MODE'] = 'real'
     assert not client.get('/api/access').json['canRegister']
     assert client.post('/api/register', json={}, headers=HEADERS).status_code == 403
+
+
+def test_guardrail_evaluation_and_input_validation(portal):
+    client = register(portal, 'alice')
+    vm = client.post(
+        '/api/vms',
+        json=dict(name='api-node', flavorId='m1.small', imageId='cirros', networkId='private'),
+        headers=HEADERS,
+    ).json
+    dash1 = client.get('/api/dashboard').json
+    inst1 = next(i for i in dash1['instances'] if i['id'] == vm['id'])
+    assert inst1['networkId'] == 'private'
+    assert client.get('/api/dashboard').json['instances'][0]['createdAt'] == inst1['createdAt']
+
+    # Guardrail evaluate contract matches frontend expectations
+    eval_nominal = client.post('/api/automation/guardrail/evaluate', json={'forceBreachTest': False}, headers=HEADERS)
+    assert eval_nominal.status_code == 200
+    assert eval_nominal.json['evaluation']['status'] == 'nominal'
+    assert eval_nominal.json['evaluation']['spendPct'] == 0.0
+
+    eval_breach = client.post('/api/automation/guardrail/evaluate', json={'forceBreachTest': True}, headers=HEADERS)
+    assert eval_breach.status_code == 200
+    assert eval_breach.json['evaluation']['status'] == 'breached'
+    assert eval_breach.json['event'] is not None
+
+    # Reject invalid / NaN / Infinity / wrong-type feature_action inputs
+    assert client.post('/api/inventory/sku-seed/consume', json={'quantity': 'abc'}, headers=HEADERS).status_code == 400
+    assert client.post('/api/inventory/sku-seed/restock', json={'quantity': float('inf')}, headers=HEADERS).status_code == 400
+    assert client.patch('/api/automation/guardrail', json={'targetEnvironments': 'dev'}, headers=HEADERS).status_code == 400
+
+    # Schedule ID immutability on PATCH
+    sched = client.post(
+        '/api/reports/schedules',
+        json={'name': 'FinOps', 'type': 'weekly_finops', 'frequency': 'weekly', 'format': 'csv', 'recipients': 'a@b.vn'},
+        headers=HEADERS,
+    ).json
+    patched = client.patch(
+        f"/api/reports/schedules/{sched['id']}",
+        json={'id': 'tampered-id', 'enabled': False},
+        headers=HEADERS,
+    ).json
+    assert patched['id'] == sched['id'] and patched['enabled'] is False

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   CreditCard,
   Download,
@@ -11,7 +11,7 @@ import {
   Clock,
   AlertCircle,
 } from 'lucide-react';
-import { api } from '../lib/portal';
+import { api, ApiError } from '../lib/portal';
 import { formatCsvReport } from '../lib/billingEngine';
 import { formatDateOnly, formatMoney, formatShortDate } from '../lib/format';
 import type { Locale } from '../lib/i18n';
@@ -64,6 +64,19 @@ export function InvoicesPaymentsView({
   const [topUpProvider, setTopUpProvider] = useState<PaymentGatewayProvider>('vnpay');
   const [topUpAccount, setTopUpAccount] = useState('Vietcombank ···· 4821');
 
+  useEffect(() => {
+    if (!showGenerateModal && !showTopUpModal && !checkoutInvoice && !selectedInvoice) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedInvoice) setSelectedInvoice(null);
+      else if (checkoutInvoice && !payBusy) setCheckoutInvoice(null);
+      else if (showTopUpModal) setShowTopUpModal(false);
+      else if (showGenerateModal) setShowGenerateModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showGenerateModal, showTopUpModal, checkoutInvoice, selectedInvoice, payBusy, setShowGenerateModal, setShowTopUpModal]);
+
   const filteredInvoices = data.invoices.filter((inv) => {
     if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
     if (searchQuery.trim()) {
@@ -101,35 +114,31 @@ export function InvoicesPaymentsView({
     setPayError(null);
     setPayBusy(true);
     try {
-      const res = await fetch(`/api/invoices/${checkoutInvoice.id}/pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, payerAccount }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        setPayError(
-          err.message === 'INSUFFICIENT_BALANCE'
-            ? locale === 'vi'
-              ? 'Số dư trả trước không đủ để thanh toán hóa đơn này.'
-              : 'Insufficient prepaid credit balance.'
-            : err.message || 'Payment failed'
-        );
-        return;
-      }
+      await api(`/invoices/${checkoutInvoice.id}/pay`, { provider, payerAccount });
       setCheckoutInvoice(null);
       await onRefresh();
-    } catch (e) { setPayError(String(e)); } finally {
+    } catch (err) {
+      if (err instanceof ApiError && err.message === 'INSUFFICIENT_BALANCE') {
+        setPayError(
+          locale === 'vi'
+            ? 'Số dư trả trước không đủ để thanh toán hóa đơn này.'
+            : 'Insufficient prepaid credit balance.',
+        );
+      } else {
+        setPayError(String(err));
+      }
+    } finally {
       setPayBusy(false);
     }
   }
 
   async function handleTopUp(e: FormEvent) {
     e.preventDefault();
-    if (topUpAmount <= 0) return;
+    const cleanAmount = Math.trunc(Number(topUpAmount));
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) return;
     setTopUpError('');
     try {
-      await api('/wallet/topup', { amountVnd: topUpAmount, provider: topUpProvider, payerAccount: topUpAccount });
+      await api('/wallet/topup', { amountVnd: cleanAmount, provider: topUpProvider, payerAccount: topUpAccount });
       setShowTopUpModal(false);
       await onRefresh();
     } catch (e) { setTopUpError(String(e)); }
@@ -150,7 +159,7 @@ export function InvoicesPaymentsView({
         item.amountVnd,
       ])
     );
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

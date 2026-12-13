@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS mock_vms (
     id TEXT PRIMARY KEY, scope TEXT NOT NULL REFERENCES projects(scope),
     name TEXT NOT NULL, flavor TEXT NOT NULL, image TEXT NOT NULL, network TEXT NOT NULL,
-    status TEXT NOT NULL
+    status TEXT NOT NULL, created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS ledger (
     scope TEXT NOT NULL REFERENCES projects(scope), vm_id TEXT NOT NULL, period TEXT NOT NULL,
@@ -54,6 +54,7 @@ def db():
         conn = sqlite3.connect(current_app.config['DB_PATH'], timeout=15)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('PRAGMA busy_timeout=15000')
         g.db = conn
     return g.db
 
@@ -77,6 +78,13 @@ def init_storage(app):
             conn.close()
 
     with app.app_context(), db():
+        db().execute('PRAGMA journal_mode=WAL')
         db().executescript(SCHEMA)
-        db().execute("INSERT OR IGNORE INTO settings VALUES ('session_key', ?)", (secrets.token_hex(32),))
+        cols = {row['name'] for row in db().execute('PRAGMA table_info(mock_vms)')}
+        if 'created_at' not in cols:
+            db().execute('ALTER TABLE mock_vms ADD COLUMN created_at TEXT')
+        db().execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('session_key', ?)",
+            (secrets.token_hex(32),),
+        )
         app.secret_key = db().execute("SELECT value FROM settings WHERE key='session_key'").fetchone()[0]

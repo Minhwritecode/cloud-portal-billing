@@ -34,8 +34,14 @@ export function PricingView({ admin }: { admin: boolean }) {
   async function schedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const rawTime = String(form.get('time') ?? '').trim();
+    const normalizedHour = rawTime.length >= 13 ? `${rawTime.slice(0, 13)}:00` : rawTime;
     try {
-      await api('/pricing', { flavor: form.get('flavor'), hourlyVnd: Number(form.get('rate')), effectiveAt: form.get('time') });
+      await api('/pricing', {
+        flavor: form.get('flavor'),
+        hourlyVnd: Math.trunc(Number(form.get('rate'))),
+        effectiveAt: normalizedHour,
+      });
       setMessage('Đã lưu đơn giá theo giờ hiệu lực.'); reload();
     } catch (e) { setMessage(String(e)); }
   }
@@ -55,7 +61,7 @@ export function PricingView({ admin }: { admin: boolean }) {
       {admin && <form onSubmit={schedule} className="panel p-5 space-y-3"><h2>Đặt giá compute theo giờ hiệu lực</h2><p>Áp dụng cho các project trong cùng môi trường.</p>
         <div className="sc-form-grid"><label>Flavor<select name="flavor" required>{flavors.map(f => <option key={f.id}>{f.name}</option>)}</select></label>
         <label>Đơn giá ACTIVE (đ/giờ)<input type="number" name="rate" min="1" max="1000000000" required/></label>
-        <label>Bắt đầu lúc (UTC)<input type="datetime-local" name="time" step="3600" required/></label></div>
+        <label>Bắt đầu lúc (đầu giờ UTC)<input type="datetime-local" name="time" step="3600" required/></label></div>
         <button className="primary">Lưu đơn giá</button>{message && <p role="status">{message}</p>}</form>}
     </>}
   </section>;
