@@ -1,12 +1,10 @@
-![StrataCloud Billing — Cổng VPS tự phục vụ trên OpenStack](docs/demo/workspace/welcome.png)
+![StrataCloud Billing — cover art](docs/demo/landing/cover.svg)
 
 # StrataCloud Billing
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=101828) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white) ![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white) ![OpenStack](https://img.shields.io/badge/OpenStack-DevStack-ED1944?logo=openstack&logoColor=white)
 
-Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng chọn cấu hình, tạo máy ảo và theo dõi phí trong project của mình. Nhà vận hành có thể lấy UUID từ một dòng phí để tìm đúng máy trong OpenStack Horizon.
-
-**[Demo DevStack thật](#demo-devstack)** · **[Xem demo giao diện · mock](docs/demo/workspace/project-tour.mp4)** · **[Ảnh giao diện](#workspace)** · **[Chạy thử](#chay-thu)** · **[Giải pháp thương mại](docs/commercial.md)** · **[Bảng giá demo](docs/commercial.md#gia-demo)**
+Cổng VPS tự phục vụ cho doanh nghiệp vừa và nhỏ. Khách hàng chọn cấu hình, tạo máy ảo và theo dõi phí trong project của mình. Nhà vận hành có thể lấy UUID từ một dòng phí để tìm đúng máy trong OpenStack Horizon.**[Landing page](#landing)** · **[Rà soát ổn định](#stability)** · **[Demo DevStack thật](#demo-devstack)** · **[Demo giao diện · mock](docs/demo/workspace/project-tour.mp4)** · **[Ảnh giao diện](#workspace)** · **[Chạy thử](#chay-thu)** · **[Giải pháp thương mại](docs/commercial.md)** · **[Bảng giá demo](docs/commercial.md#gia-demo)**
 
 <a id="demo-devstack"></a>
 
@@ -127,3 +125,31 @@ Chọn **Lịch sử phí → Làm mới**. Với một VM mới và hai lượt
 Case study nghiên cứu mô hình nhà cung cấp VPS cho SME, với hai luồng nghiệm thu là cấp phát máy tự phục vụ và đối soát chi phí. Các bài SSH qua floating IP, kết nối từ máy thành viên và phục hồi bản sao lưu lab còn nằm trong checklist bàn giao.
 
 [Thiết lập hạ tầng](docs/phase-0-setup.md) · [Runbook Ubuntu/UTM](docs/runbook.md) · [Checklist kiểm thử](docs/test-plan.md) · [Checklist bàn giao](docs/phase-0-checklist.md) · [Lộ trình thương mại](docs/commercial.md)
+
+
+<a id="landing"></a>
+
+## Landing page và đăng nhập
+
+Khi chưa đăng nhập, `/` hiển thị landing page tương tác của StrataCloud: hero, tính năng, quy trình, bảng giá demo, bằng chứng nghiệm thu và CTA vào portal. **Mở Portal** cuộn đến form đăng nhập/đăng ký. Đăng ký lab chỉ mở khi Flask `/api/access` cho phép; tài khoản mock có project mô phỏng riêng. Landing page vẫn hiển thị khi API dừng, còn lỗi đăng nhập được báo qua API client dùng chung.
+
+<a id="stability"></a>
+
+## Rà soát lỗi và giữ ổn định luồng
+
+PR [#5](https://github.com/Minhwritecode/cloud-portal-billing/pull/5) đã được hợp nhất vào `main` sau khi GitHub xác nhận không có conflict. Thay đổi của thành viên nhóm được rà soát theo các lỗi trong ảnh: contract API guardrail không khớp React, validate đầu vào chưa đủ, frontend có thao tác im lặng khi API lỗi, dashboard gọi OpenStack lặp theo từng VM và CSV chưa chặn formula injection.
+
+- **Guardrail:** API trả cả `evaluation` và `event` để màn hình automation đọc kết quả; mục tiêu lịch lấy từ VM trong project hiện tại và đồng bộ sau refresh.
+- **Backend:** kiểm tra kiểu/phạm vi số, enum và trường được phép ghi; giới hạn lượt thử xác thực. Các yêu cầu VM và lịch sử phí vẫn theo project.
+- **OpenStack và SQLite:** gom tra cứu flavor/volume theo lô; tự nâng schema mock cũ thêm `created_at`, bật WAL và busy timeout.
+- **React và CSV:** lỗi HTTP/network được đưa ra giao diện; giữ BOM cho Excel và escape ô CSV có thể bị hiểu là công thức.
+- **Demo Ubuntu:** script kiểm tra môi trường đồ họa, CirrOS, trình duyệt, driver và font; video terminal lấy từ log lệnh thực.
+
+| Kiểm tra tại máy trên bản đã rà soát | Kết quả |
+| --- | --- |
+| Backend pytest | 9/9 passed |
+| Billing engine Node tests | 9/9 passed |
+| React production build | TypeScript và Vite build thành công |
+| Python compile, shell syntax, SVG và `git diff --check` | Thành công |
+
+Trong lần rà soát này, portal chạy ở mock mode; không tạo, xóa hay thay đổi VM DevStack. Cổng thanh toán, ví, VAT, kho, báo cáo và guardrail vẫn là mô phỏng; không thu tiền thật hoặc tự động dừng VM.
